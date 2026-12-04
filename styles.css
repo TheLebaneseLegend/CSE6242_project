@@ -271,6 +271,12 @@ select {
   width:100%;
   z-index:0;
 }
+
+#map .leaflet-tile-pane {
+  filter: grayscale(100%) contrast(80%);
+  opacity: 0.4;
+}
+
 .map-overlay {
   position:absolute;
   z-index:500;

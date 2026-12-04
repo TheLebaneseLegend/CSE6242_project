@@ -66,10 +66,14 @@ function initMap() {
 function tractStyle(layer) {
   const value = metricValue(layer.feature);
   const selected = layer === state.selectedLayer;
+
   return {
-    fillColor: valid(value) ? state.colorScale(value) : '#e2e7e3',
-    fillOpacity: .88, color: selected ? '#174c36' : '#fff',
-    weight: selected ? 2.6 : .8
+    fillColor: valid(value)
+        ? state.colorScale(value)
+        : '#e5e9e6',
+    fillOpacity: 0.9,
+    color: selected ? '#174c36' : '#f8faf8',
+    weight: selected ? 2.5 : 0.45
   };
 }
 function updateMapColors() {
@@ -108,7 +112,12 @@ function drawMap() {
   state.selected = null;
   state.selectedLayer = null;
   state.tractLayer = L.geoJSON(state.geo, {
-    style: { fillColor: '#cadbcc', color: '#fff', weight: .8, fillOpacity: .88 },
+    style: {
+      fillColor: '#cadbcc',
+      color: '#f8faf8',
+      weight: 0.45,
+      fillOpacity: 0.9
+    },
     onEachFeature: (_, layer) => {
       layer.bindTooltip(layer.feature.properties.tract_name, { sticky: true });
       layer.on('click', () => selectTract(layer));
