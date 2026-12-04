@@ -1,69 +1,71 @@
-# Team 88 — Short-Term Rental Pricing & Guest Experience Explorer
+# Team 88 — Short-Term Rental Explorer
 
-Interactive census-tract dashboard for **Austin, Texas** and **Nashville, Tennessee**. Uses **Leaflet** for the map and **D3** for map colors, comparisons, seasonal charts, review-topic bars, and the month brush. All data are separate **GeoJSON/JSON files** in `data/`. No backend, build step, or API key is required.
+A simple interactive dashboard for comparing short-term rentals by census tract in **Austin, TX** and **Nashville, TN**. Built with Leaflet for the map, D3.js for the charts and color scales, and plain HTML/CSS/JavaScript.
 
 ## Run locally
 
-From the project folder:
+From the folder containing `index.html`:
 
 ```bash
 python -m http.server 8000
 ```
 
-Open <http://localhost:8000/>. Browsers generally block JSON `fetch()` requests from a `file://` page, so **do not open `index.html` directly**. D3, Leaflet, fonts, and OpenStreetMap tiles need an internet connection. Map polygons use the project's local GeoJSON and can render without map tiles once the libraries are loaded.
+Open `http://localhost:8000` in your browser. A local server is necessary because browsers often block `fetch()` calls to local data files when opening `index.html` directly. An internet connection is needed for D3, Leaflet and OpenStreetMap tiles; no API key is required.
 
-## Files
+## Publish on GitHub Pages
+
+Upload the **contents** of this folder to the root of the GitHub repository. In **Settings → Pages**, select **Deploy from a branch**, `main`, and `/(root)`. Do not move the files out of `data/`. The entry point must be `index.html` at the root.
+
+## Project files
 
 ```text
-index.html                      Page structure and accessibility labels
-styles.css                      Green-and-cream styling and disabled states
-app.js                          Leaflet map and straightforward D3 charts
+index.html                  Page layout
+styles.css                  Colors and layout
+app.js                      Leaflet map, D3 charts, interactions
 data/
-  austin.geojson                Austin tract boundaries and observed indicators
-  nashville.geojson             Nashville tract boundaries and observed indicators
-  austin_seasonality.json       Monthly calendar unavailability and review counts
-  nashville_seasonality.json    Same measures for Nashville
-  austin_reviews.json           Team BERTopic / DistilBERT tract summaries
-  nashville_reviews.json        Team BERTopic / DistilBERT tract summaries
-  feature_status.json           Explicit missing-result inventory (no estimates)
-  README.md                     Data definitions and provenance
-scripts/
-  validate_data.py              Standard-library data integrity checks
-README.md                       Setup and known limitations
-README.txt                      Brief installation and execution instructions
+  austin.geojson            Austin tract boundaries + observed tract metrics
+  nashville.geojson         Nashville tract boundaries + observed tract metrics
+  austin_seasonality.json   Monthly calendar and review activity
+  nashville_seasonality.json
+  austin_reviews.json       BERTopic topics and sentiment, per tract
+  nashville_reviews.json
+  README.md                 Data notes
+scripts/check_data.py       Verify tract IDs and data relationships
+README.md                   These instructions
+README.txt                  Submission-friendly setup notes
 ```
 
-## Available displays
+Run the data checker with:
 
-- **Geographic map:** listing counts, listing density, median nightly price, estimated occupied nights, STR/long-term rent ratio, and negative sentence share. Missing metrics shade tracts gray.
-- **Neighborhood snapshot:** observed rental, demographic, and review-sentiment measures.
-- **Pricing panel:** observed median nightly prices only; the unavailable predicted-price comparison is gray.
-- **Seasonality:** actual exported calendar-unavailability and review counts by month. Select a month range using the D3 brush; only the seasonal summary updates. Monthly price and topic filters are not supported by the supplied summaries.
-- **Guest themes:** tract-level BERTopic theme counts and DistilBERT sentence sentiment, with a switch between common themes and the largest numbers of negative mentions.
-- **Rental economics:** available STR annual revenue estimates, ACS-based annual rent, ratio, and a clearly labeled simple gross break-even calculation.
+```bash
+python scripts/check_data.py
+```
 
-## Missing outputs
+## Using the dashboard
 
-1. **Review-augmented price-model predictions** by tract, for an observed-versus-predicted comparison.
-2. **Final SHAP contribution data** for neighborhood explanations.
-3. **Bottom-quartile rating-model results** and complaint-driver rankings.
-4. **Topic-to-sentence-linked evidence excerpts**, verified as belonging to a specific BERTopic theme.
-5. **Team-computed occupancy sensitivity bounds** based on documented assumptions.
-6. **Final model-based what-if scenario predictions** for bedrooms, guests, and amenities.
+1. Choose Austin or Nashville.
+2. Change **Color tracts by** to shade the map using a different metric.
+3. Click a tract to update the neighborhood details and four charts.
+4. Drag across the monthly bar chart to summarize a smaller period.
+5. Use **Reset view** to recenter the map.
 
-## Interpretation and caveats
+### Available views
 
-- Calendar **unavailability is not necessarily a booking**: unavailable dates may include host blocks. The calendar measures are not a direct measure of seasonally booked nights.
-- `median_occupied_nights` and STR revenue are **review-based estimates** from the team's processed Inside Airbnb data, not verified transactions.
-- The STR-to-long-term ratio is a tract aggregate: estimated revenue for active entire-home STR listings compared with an ACS-based annual rent measure. It is not a listing-level profit or a causal estimate of impacts on rents.
-- The “gross break-even nights” calculation is **annual long-term rent ÷ observed tract median nightly price**, excluding platform fees, operating expenses, taxes and mismatches in unit type.
-- Review-topic labels are **provisional**, and the submitted BERTopic/DistilBERT predictions have **not yet been human-validated**. The negative share refers to classified sentence segments, not the share of dissatisfied guests.
-- The review charts are aggregated across the source time span. Selecting months only updates the seasonal chart: monthly review-topic associations and monthly tract prices were not included in the exports.
-- Coordinates may be location-jittered; the dashboard presents tract-level statistics rather than listing addresses.
+- **Nightly prices:** the tract's observed median price and the citywide median of tract medians (not a model prediction).
+- **Seasonal activity:** percentage of calendar nights marked unavailable and number of monthly reviews.
+- **Guest review themes:** sentence counts per BERTopic theme and negative classifications from DistilBERT. The theme names are provisional.
+- **STR vs long-term rent:** tract-level estimated annual STR revenue and 12 × monthly long-term rent; ratio and approximate gross break-even nights.
+- **What-if:** visible but disabled because final scenario predictions were not supplied.
 
-## Sources
+The planned final price model / SHAP comparisons, rating classifier, topic-linked example sentences and occupancy sensitivity model are **not included** because supporting outputs were not provided. No synthetic observations or substitute predictions are used.
 
-- Processed **Inside Airbnb** Nashville (Sept. 19, 2026) and Austin (Sept. 17, 2026) data, joined to **2024 ACS 5-year** and **2024 TIGER tract** geography.
-- Team 88 processed tract and calendar exports from the earlier dashboard/data pipeline.
-- **Team88_Dashboard_Review_Data** BERTopic/DistilBERT handoff (Dec. 4, 2026), aggregated to census tracts. Review/model evaluation material is separate and is not displayed as completed human validation.
-- Team 88 proposal and progress report define the eventual model and interface goals. Their proposed components remain disabled unless backed by a delivered export.
+## Interpretation notes
+
+- The map displays **census tract aggregates**, not exact listing locations. Missing tract values are not zero and appear gray when mapping that metric.
+- The pricing comparison uses medians; the city figure is a median **across tract medians**, not a listing-weighted city median.
+- Calendar unavailability can include owner-blocked dates, so it is not a verified occupancy rate.
+- STR revenue and STR-to-rent ratios are estimates, not net profit or measures of causal housing impacts.
+- The gross break-even calculation is `annual long-term rent ÷ tract median nightly price`, without accounting for fees, cleaning, taxes or unit differences.
+- BERTopic and DistilBERT classifications are model outputs and have not been independently verified with human labels in this dashboard.
+
+Data sources: Inside Airbnb city extracts, 2024 ACS 5-year tables, and TIGER 2024 census tracts; derived data exported from the Team 88 processing pipeline and review-mining handoff.

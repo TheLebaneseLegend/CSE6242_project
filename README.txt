@@ -1,19 +1,12 @@
+Team 88 — Short-Term Rental Pricing & Guest Experience Explorer
+
 DESCRIPTION
-Team 88 — Short-Term Rental Pricing & Guest Experience Explorer.
-Static D3/Leaflet dashboard for Austin and Nashville. Click census tracts to
-explore observed listings, prices, seasonality, review topics, and estimated
-STR-versus-long-term rent. Missing final model outputs are clearly disabled
-and gray. Geographic and analytical data remain in separate JSON/GeoJSON files.
+This interactive D3/Leaflet website explores observed Airbnb prices, seasonal calendar unavailability, review topics/sentiment, and estimated short-term versus long-term rental income for Austin and Nashville census tracts. The what-if section is disabled because final model scenario data were not supplied. All data files are kept in the data/ directory.
 
 INSTALLATION
-Requires Python 3 (for local file serving), a modern browser, and an internet
-connection for Leaflet, D3, fonts and background map tiles. No API key,
-database, frontend build, or Python package installation required.
+No Python packages or JavaScript build process are needed. Python 3 is useful for a local server, and internet access is needed for the externally hosted D3/Leaflet libraries and OpenStreetMap basemap tiles.
 
 EXECUTION
-From the project folder run: python -m http.server 8000
-Open http://localhost:8000/ in a browser.
-This folder also deploys directly to GitHub Pages (main branch, root folder).
-Do not open index.html as file:// because browser fetch security may block data.
-
-See README.md for data provenance, disabled features, methods and limitations.
+From this directory, run: python -m http.server 8000
+Open: http://localhost:8000
+For hosted use, publish this folder's contents from the root of a GitHub Pages branch.
