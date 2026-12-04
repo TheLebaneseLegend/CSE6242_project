@@ -7,10 +7,10 @@ A simple interactive dashboard for comparing short-term rentals by census tract 
 From the folder containing `index.html`:
 
 ```bash
-python -m http.server 8000
+python run_local.py
 ```
 
-Open `http://localhost:8000` in your browser. A local server is necessary because browsers often block `fetch()` calls to local data files when opening `index.html` directly. An internet connection is needed for D3, Leaflet and OpenStreetMap tiles; no API key is required.
+The script launches a local server and opens the dashboard in your browser. Alternatively, run `python -m http.server 8000` and visit `http://localhost:8000`. A local server is necessary because browsers often block `fetch()` calls to local data files when opening `index.html` directly. An internet connection is needed for D3, Leaflet and OpenStreetMap tiles; no API key is required.
 
 ## Publish on GitHub Pages
 
@@ -69,3 +69,20 @@ The planned final price model / SHAP comparisons, rating classifier, topic-linke
 - BERTopic and DistilBERT classifications are model outputs and have not been independently verified with human labels in this dashboard.
 
 Data sources: Inside Airbnb city extracts, 2024 ACS 5-year tables, and TIGER 2024 census tracts; derived data exported from the Team 88 processing pipeline and review-mining handoff.
+
+## Troubleshooting
+
+**The page has empty map/chart boxes:** Ensure that you start a local server. Opening `index.html` with `file://` will block JSON/GeoJSON requests in many browsers. See the command above. The website works on GitHub Pages with the original `data/` folder.
+
+**Map libraries unavailable:** Make sure you have internet access to the D3 and Leaflet CDNs. Open your browser's developer console (F12) and look for blocked CDN script requests. The map tiles also need internet access, but the tract and chart data are stored locally as JSON and GeoJSON.
+
+**One chart says no data:** Some census tracts legitimately lack one or more measures. The starting tract is chosen to have usable pricing, rent, seasonal and review data so the charts demonstrate the available analysis. Selecting other tracts may legitimately show unavailable observations.
+
+
+## Diagnosing an unstyled / blank dashboard
+
+If the dashboard looks like unformatted text or the map/chart boxes disappear, **`styles.css` has not loaded**. If it says **Data error**, a JSON/GeoJSON request has failed. These are file serving/deployment problems, not evidence the underlying datasets are empty.
+
+Run `python run_local.py` and then visit the `check.html` URL printed in your terminal. On GitHub Pages, open `https://USERNAME.github.io/REPOSITORY/check.html` to check every required file. All entries should read `OK`. Keep `index.html`, `styles.css`, `app.js`, and `check.html` in the same directory, with the six actual data files below `data/`. Do not upload only `index.html` or place the whole project inside a second subfolder.
+
+The dashboard uses remote Leaflet and D3 libraries plus OpenStreetMap background tiles; those still require an internet connection.

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team 88 | Website file check</title>
+<style>
+ body{max-width:740px;margin:35px auto;padding:0 20px;background:#f7f9f5;color:#244335;font:15px/1.55 system-ui,sans-serif}
+ h1{font-size:24px;margin:0 0 10px} p{color:#59695e} table{width:100%;border-collapse:collapse;background:white}
+ th,td{border-bottom:1px solid #dce6dd;padding:9px;text-align:left;overflow-wrap:anywhere}
+ .ok{color:#177043;font-weight:bold} .bad{color:#a03935;font-weight:bold} code{font-size:12px}
+</style>
+</head>
+<body>
+<h1>Team 88 — Website file check</h1>
+<p>Open this page from the same folder or GitHub Pages site as <code>index.html</code>. Each project file must load successfully. A missing file explains why part of the dashboard is blank.</p>
+<table><thead><tr><th>File</th><th>Result</th></tr></thead><tbody id="checks"></tbody></table>
+<p id="summary">Checking…</p>
+<p>If files fail: upload the <strong>contents</strong> of the ZIP to the publishing folder, preserving the <code>data/</code> directory. If this page starts with <code>file://</code>, run <code>python run_local.py</code> instead.</p>
+<p><a href="./index.html">Back to dashboard</a></p>
+<script>
+const files=['styles.css','app.js','data/austin.geojson','data/austin_reviews.json','data/austin_seasonality.json','data/nashville.geojson','data/nashville_reviews.json','data/nashville_seasonality.json'];
+(async()=>{
+ const tbody=document.getElementById('checks'); let passed=0;
+ for(const file of files){
+   let status;
+   try {
+     const response=await fetch('./'+file, {cache:'no-store'});
+     if(!response.ok) throw new Error('HTTP '+response.status);
+     status='OK'; passed++;
+   } catch (e){status=e.message;}
+   const tr=document.createElement('tr');
+   const first=document.createElement('td');first.textContent=file;
+   const second=document.createElement('td');second.textContent=status;
+   second.className=status==='OK'?'ok':'bad';
+   tr.append(first,second);tbody.append(tr);
+ }
+ const summary=document.getElementById('summary');
+ summary.textContent=`${passed} of ${files.length} required files accessible.`;
+ summary.className=passed===files.length?'ok':'bad';
+})();
+</script>
+</body>
+</html>

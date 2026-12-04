@@ -3,8 +3,8 @@
 
 const $ = id => document.getElementById(id);
 const cities = {
-  austin: { name: 'Austin', center: [30.28, -97.75], zoom: 10.5 },
-  nashville: { name: 'Nashville', center: [36.16, -86.78], zoom: 10.5 }
+  austin: { name: 'Austin', center: [30.28, -97.75], zoom: 11 },
+  nashville: { name: 'Nashville', center: [36.16, -86.78], zoom: 11 }
 };
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -24,6 +24,17 @@ const state = {
   monthRange: [0, 11], cityMedianPrice: null
 };
 let map;
+
+function showError(message) {
+  const box = $('errorMessage');
+  box.textContent = message;
+  box.hidden = false;
+  console.error(message);
+}
+
+function clearError() {
+  $('errorMessage').hidden = true;
+}
 
 const isNumber = x => typeof x === 'number' && Number.isFinite(x);
 const number = x => isNumber(x) ? Math.round(x).toLocaleString() : 'Not available';
@@ -96,7 +107,8 @@ function refreshMapColors() {
 
   state.tractLayer.eachLayer(layer => {
     layer.setStyle(tractStyle(layer));
-    layer.setTooltipContent(`${layer.feature.properties.tract_name}<br>${label}: <b>${formatted(mapValue(layer.feature), type)}</b>`);
+    const text = `${layer.feature.properties.tract_name}<br>${label}: <b>${formatted(mapValue(layer.feature), type)}</b>`;
+    layer.setTooltipContent(text);
   });
   state.selectedLayer?.bringToFront();
 }
@@ -129,19 +141,22 @@ function drawMap() {
 
   refreshMapColors();
   resetView();
-  // Start on a tract with both listings and review data.
-  const available = state.tractLayer.getLayers().filter(layer => {
-    const props = layer.feature.properties;
-    return props.n_listings >= 10 && state.reviews[props.geoid]?.n_sentences > 0;
+  // Choose a well-populated tract with both review and rent data for the first view.
+  // All other tracts remain selectable, including those with missing fields.
+  const candidates = state.tractLayer.getLayers().filter(layer => {
+    const p = layer.feature.properties;
+    const months = state.calendar[p.geoid]?.monthly || [];
+    return p.n_listings >= 10 && isNumber(p.median_price) &&
+      isNumber(p.ltr_annual_rent) && isNumber(p.median_str_revenue_entire) &&
+      state.reviews[p.geoid]?.n_sentences > 0 &&
+      months.some(month => month.total > 0);
   });
-  if (available.length) {
-    available.sort((a, b) => Math.abs(a.feature.properties.n_listings - 80) -
-                              Math.abs(b.feature.properties.n_listings - 80));
-    selectTract(available[0]);
-  } else {
-    const first = state.tractLayer.getLayers()[0];
-    if (first) selectTract(first);
-  }
+  candidates.sort((a, b) =>
+    Math.abs(a.feature.properties.n_listings - 80) -
+    Math.abs(b.feature.properties.n_listings - 80));
+  const first = candidates[0] || state.tractLayer.getLayers().find(
+    layer => layer.feature.properties.n_listings > 0);
+  if (first) selectTract(first);
   setTimeout(() => map.invalidateSize(), 70);
 }
 
@@ -191,26 +206,32 @@ function updateTractPanels() {
 // Reusable horizontal bar chart for observed prices and estimated rent figures.
 function drawBars(target, rows) {
   const root = d3.select('#' + target).html('');
-  if (!rows.some(r => isNumber(r.value))) {
-    root.append('p').attr('class', 'footnote').text('No data available for this tract.');
+  const validRows = rows.filter(row => isNumber(row.value));
+  if (!validRows.length) {
+    root.append('p').attr('class', 'empty-chart').text('No data available for this tract.');
     return;
   }
-  const width = 500, barWidth = 470, rowHeight = 61;
-  const height = rows.length * rowHeight + 4;
-  const largest = d3.max(rows.filter(r => isNumber(r.value)), r => r.value) || 1;
-  const x = d3.scaleLinear().domain([0, largest]).range([0, barWidth]);
-  const svg = root.append('svg').attr('viewBox', `0 0 ${width} ${height}`);
-  rows.forEach((row, i) => {
-    const y = i * rowHeight + 4;
-    svg.append('text').attr('x', 6).attr('y', y + 13).attr('font-size', 12)
-      .attr('fill', '#526f5b').text(row.label);
-    svg.append('text').attr('x', 490).attr('y', y + 13).attr('font-size', 12)
-      .attr('text-anchor', 'end').attr('font-weight', 600).attr('fill', '#244335')
+  const width = 500, margin = 8, barWidth = width - 2 * margin;
+  const rowHeight = 66, height = rows.length * rowHeight + 4;
+  const maxValue = d3.max(validRows, row => row.value);
+  const scale = d3.scaleLinear().domain([0, maxValue || 1]).range([0, barWidth]);
+  const svg = root.append('svg').attr('viewBox', `0 0 ${width} ${height}`)
+    .attr('role', 'img').attr('aria-label', 'Horizontal bar chart');
+  rows.forEach((row, index) => {
+    const y = index * rowHeight + 6;
+    svg.append('text').attr('x', margin).attr('y', y + 13)
+      .attr('class', 'chart-label').text(row.label);
+    svg.append('text').attr('x', width - margin).attr('y', y + 13)
+      .attr('class', 'chart-value').attr('text-anchor', 'end')
       .text(money(row.value));
-    svg.append('rect').attr('x', 6).attr('y', y + 24).attr('width', barWidth)
-      .attr('height', 19).attr('fill', '#eaf1eb').attr('rx', 3);
-    if (isNumber(row.value)) svg.append('rect').attr('x', 6).attr('y', y + 24)
-      .attr('width', x(row.value)).attr('height', 19).attr('fill', row.color).attr('rx', 3);
+    svg.append('rect').attr('x', margin).attr('y', y + 26)
+      .attr('width', barWidth).attr('height', 20).attr('rx', 3)
+      .attr('fill', '#eaf1eb');
+    if (isNumber(row.value)) {
+      svg.append('rect').attr('x', margin).attr('y', y + 26)
+        .attr('width', Math.max(0, scale(row.value))).attr('height', 20)
+        .attr('rx', 3).attr('fill', row.color);
+    }
   });
 }
 
@@ -239,7 +260,8 @@ function drawSeason(calendar) {
   svg.selectAll('rect.month').data(data).join('rect').attr('class', 'month')
     .attr('x', d => x(d.month)).attr('y', d => isNumber(d.value) ? y(d.value) : base)
     .attr('height', d => isNumber(d.value) ? base - y(d.value) : 0)
-    .attr('width', x.bandwidth()).attr('rx', 3).attr('fill', '#76b08d');
+    .attr('width', x.bandwidth()).attr('rx', 3).attr('fill', '#76b08d')
+    .append('title').text(d => `${months[d.month]}: ${isNumber(d.value) ? d.value.toFixed(1) + '% unavailable' : 'No data'}`);
   svg.append('g').attr('transform', `translate(0,${base + 5})`)
     .call(d3.axisBottom(x).tickSize(0).tickFormat(i => months[i]))
     .call(g => g.select('.domain').remove())
@@ -281,7 +303,7 @@ function drawReviews(review) {
     : 'No review analysis available for this tract.';
   const root = d3.select('#topicChart').html('');
   const sortBy = $('topicSort').value === 'complaints' ? 'negative' : 'sentences';
-  const topics = (review.topics || []).filter(t => t.sentences > 0)
+  const topics = (Array.isArray(review.topics) ? review.topics : []).filter(t => t.sentences > 0)
     .sort((a, b) => b[sortBy] - a[sortBy]).slice(0, 5);
   if (!topics.length) {
     root.append('p').attr('class', 'footnote').text('No review themes for this tract.');
@@ -308,19 +330,32 @@ function drawReviews(review) {
 }
 
 async function loadJSON(path) {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`Could not load ${path} (HTTP ${response.status})`);
-  return response.json();
+  let response;
+  try {
+    response = await fetch(path);
+  } catch (error) {
+    throw new Error(`Could not request ${path}: ${error.message}`);
+  }
+  if (!response.ok) throw new Error(`Missing ${path} (HTTP ${response.status})`);
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new Error(`Invalid JSON in ${path}: ${error.message}`);
+  }
 }
 
 async function loadCity(city) {
   $('dataStatus').textContent = 'Loading ' + cities[city].name + '…';
+  clearError();
   try {
     const [geography, calendar, reviews] = await Promise.all([
       loadJSON(`data/${city}.geojson`),
       loadJSON(`data/${city}_seasonality.json`),
       loadJSON(`data/${city}_reviews.json`)
     ]);
+    if (!Array.isArray(geography.features)) {
+      throw new Error('Geographic data is missing the GeoJSON features array');
+    }
     state.city = city;
     state.geography = geography;
     state.calendar = calendar;
@@ -329,17 +364,23 @@ async function loadCity(city) {
     updateCitySummary();
     drawMap();
   } catch (err) {
-    $('dataStatus').textContent = 'Could not load data';
-    $('errorMessage').textContent = err.message + '. Please run a local server or use GitHub Pages.';
-    $('errorMessage').hidden = false;
+    $('dataStatus').textContent = `Data error: ${err.message}`;
+    const advice = location.protocol === 'file:'
+      ? 'Run python run_local.py instead of opening index.html directly.'
+      : 'Open check.html for a file-by-file test, or ensure the complete data/ folder was uploaded.';
+    showError(`${err.message}. ${advice}`);
   }
 }
 
 async function main() {
+  // A collapsed map is a sign that styles.css did not load from the same folder.
+  // This can happen when only index.html and app.js are uploaded to GitHub Pages.
+  if ($('map').getBoundingClientRect().height < 100) {
+    showError('styles.css did not load. Upload styles.css alongside index.html, or open check.html to see which files are missing.');
+  }
   if (!window.L || !window.d3) {
     $('dataStatus').textContent = 'Map libraries unavailable';
-    $('errorMessage').textContent = 'Leaflet and D3 require an internet connection.';
-    $('errorMessage').hidden = false;
+    showError('D3 or Leaflet did not load. This site needs an internet connection for its map libraries; check if a network filter blocks cdnjs, jsDelivr, or unpkg.');
     return;
   }
   initMap();
@@ -354,4 +395,7 @@ async function main() {
   $('resetMap').addEventListener('click', resetView);
   await loadCity(state.city);
 }
-main();
+main().catch(err => {
+  $('dataStatus').textContent = 'Dashboard error';
+  showError(`Could not initialize dashboard: ${err.message}`);
+});

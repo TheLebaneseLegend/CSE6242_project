@@ -4,10 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Team 88 | Short-Term Rental Explorer</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" onerror="this.onerror=null; this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'">
   <link rel="stylesheet" href="styles.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
-  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Pinned D3 and Leaflet versions, with alternate CDNs if one fails. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+  <script>
+    if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"><' + '/script>');
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <script>
+    if (!window.L) document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><' + '/script>');
+  </script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -57,7 +64,7 @@
           <h2>Neighborhood map</h2>
           <button type="button" id="resetMap" class="small-button">Reset view</button>
         </div>
-        <p class="hint">Click a shaded census tract to explore its data.</p>
+        <p class="hint">Click a census tract to update the charts below.</p>
         <div id="map" aria-label="Interactive map of census tracts"></div>
         <div class="legend">
           <span id="legendTitle">Median nightly price</span>
@@ -95,7 +102,7 @@
 
       <section class="card">
         <h2>Seasonal activity</h2>
-        <p class="hint">Monthly share of calendar nights marked unavailable. Drag to select months.</p>
+        <p class="hint">Share of calendar nights marked unavailable by month. Drag across the chart to select months.</p>
         <div id="seasonChart" class="chart season-chart"></div>
         <p id="seasonSummary" class="chart-note">Select a tract to see monthly activity.</p>
         <p class="footnote">Unavailable nights may be booked or blocked by hosts; they are not confirmed occupancy.</p>
