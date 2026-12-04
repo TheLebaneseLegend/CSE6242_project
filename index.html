@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team 88 | Neighborhood Explorer</title>
+  <meta name="description" content="Interactive short-term rental map for Austin and Nashville, with pricing, guest reviews, and neighborhood comparisons.">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <p class="brand">GEORGIA TECH <span>/</span> TEAM 88 <span>/</span> ANALYTICS</p>
+      <div class="header-content">
+        <div>
+          <p class="eyebrow">SHORT-TERM RENTAL PRICING &amp; GUEST EXPERIENCE</p>
+          <h1>Neighborhood explorer<span class="period">.</span></h1>
+          <p class="intro">Explore Airbnb prices, guest feedback, and rental economics across Austin and Nashville.</p>
+        </div>
+        <span class="header-tag">INTERACTIVE CLASS PROJECT</span>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="Map filters">
+      <label>City
+        <select id="citySelect">
+          <option value="austin">Austin, TX</option>
+          <option value="nashville">Nashville, TN</option>
+        </select>
+      </label>
+      <label>Color map by
+        <select id="metricSelect">
+          <option value="price">Median nightly price</option>
+          <option value="predicted">Predicted nightly price</option>
+          <option value="listings">Number of listings</option>
+          <option value="density">Listings per 1,000 housing units</option>
+          <option value="ratio">STR / long-term rent ratio</option>
+        </select>
+      </label>
+      <button id="resetMap" class="secondary-button" type="button">Reset map view</button>
+    </section>
+
+    <section class="kpis" aria-label="City overview">
+      <div><span>LISTINGS</span><strong id="cityListings">—</strong><small>Across all mapped tracts</small></div>
+      <div><span>TYPICAL NIGHTLY PRICE</span><strong id="cityPrice">—</strong><small>Median of tract medians</small></div>
+      <div><span>RECENT REVIEWS</span><strong id="cityReviews">—</strong><small>Within processed review data</small></div>
+    </section>
+
+    <section class="main-grid">
+      <article class="card map-card">
+        <div class="card-head">
+          <div><p class="eyebrow">01 / MAP</p><h2>Explore neighborhoods</h2><p>Click a shaded census tract to update the details and charts.</p></div>
+          <span class="soft-tag">CLICK A TRACT</span>
+        </div>
+        <div id="map" aria-label="Interactive census tract map"></div>
+        <div class="map-bottom">
+          <div class="legend">
+            <strong id="legendTitle">Median nightly price</strong>
+            <div id="legendColors" class="legend-swatches"></div>
+            <div class="legend-ends"><span id="legendLow">—</span><span id="legendHigh">—</span></div>
+          </div>
+          <span class="missing"><i></i> No data</span>
+        </div>
+        <p id="mapStatus" class="footnote map-status">Loading map data…</p>
+      </article>
+
+      <article class="card tract-card">
+        <div class="card-head"><div><p class="eyebrow">02 / SELECTED TRACT</p><h2 id="tractName">Select a tract</h2><p id="tractId">Click an area on the map</p></div></div>
+        <div class="tract-metrics">
+          <div><span>Observed nightly price</span><strong id="tractPrice">—</strong></div>
+          <div><span>Rental listings</span><strong id="tractListings">—</strong></div>
+          <div><span>Guest rating</span><strong id="tractRating">—</strong></div>
+          <div><span>Occupied nights / yr*</span><strong id="tractNights">—</strong></div>
+        </div>
+        <div class="subhead"><h3>Observed vs. modeled nightly price</h3><span>LightGBM baseline</span></div>
+        <div id="priceChart" class="chart" aria-label="Observed versus predicted nightly price"></div>
+        <p id="priceNote" class="footnote inset">Modeled values are estimates, not recommended prices.</p>
+      </article>
+    </section>
+
+    <section class="secondary-grid">
+      <article class="card">
+        <div class="card-head">
+          <div><p class="eyebrow">03 / SEASONALITY</p><h2>Seasonal patterns</h2><p>Monthly signals for the selected tract.</p></div>
+          <label class="mini-control">Show
+            <select id="seasonSelect">
+              <option value="availability">Unavailable calendar nights</option>
+              <option value="reviews">Recent review counts</option>
+            </select>
+          </label>
+        </div>
+        <div id="seasonChart" class="chart" aria-label="Monthly seasonal activity"></div>
+        <p class="footnote inset">Unavailable dates are not confirmed bookings. Review and calendar periods differ.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><div><p class="eyebrow">04 / GUEST REVIEWS</p><h2>What guests mention</h2><p>Common themes in sampled recent reviews.</p></div></div>
+        <div class="key"><span><i class="positive"></i> Praise</span><span><i class="negative"></i> Complaints</span></div>
+        <div id="reviewChart" class="chart" aria-label="Review theme counts"></div>
+        <div class="review-examples">
+          <p><strong>Positive example</strong><span id="positiveQuote">—</span></p>
+          <p><strong>Complaint example</strong><span id="negativeQuote">—</span></p>
+        </div>
+        <p class="footnote inset">Exploratory keyword matching, not the final BERTopic / sentiment model.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><div><p class="eyebrow">05 / RENTAL ECONOMICS</p><h2>Short-term or long-term?</h2><p>Annual revenue estimates compared with neighborhood rent.</p></div></div>
+        <div id="rentChart" class="chart" aria-label="Annual short-term revenue and annual rent comparison"></div>
+        <div class="economics-numbers"><div><span>STR / RENT RATIO</span><strong id="rentRatio">—</strong></div><div><span>BREAK-EVEN NIGHTS*</span><strong id="breakEven">—</strong></div></div>
+        <p class="footnote inset">*Illustrative gross revenue comparison. Costs, fees, and taxes are excluded; estimates are not profits.</p>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><div><p class="eyebrow">06 / WHAT-IF</p><h2>Try a different listing</h2><p>Change a few features and see the model's estimated rate.</p></div></div>
+        <div class="inputs">
+          <label>Bedrooms <b id="bedLabel">2</b><input id="bedrooms" type="range" min="1" max="5" value="2" step="1"></label>
+          <label>Guest capacity
+            <select id="guests"><option value="2">2 guests</option><option value="4" selected>4 guests</option><option value="6">6 guests</option><option value="8">8 guests</option></select>
+          </label>
+        </div>
+        <div class="check-row"><label><input type="checkbox" id="pool"> Pool</label><label><input type="checkbox" id="parking"> Free parking</label></div>
+        <div class="inputs nights-input"><label>Occupied nights / year <b id="nightsLabel">120</b><input id="nights" type="range" min="0" max="365" value="120" step="5"></label></div>
+        <div class="scenario-output"><div><span>MODELED NIGHTLY RATE</span><strong id="scenarioPrice">—</strong></div><div><span>HYPOTHETICAL GROSS REVENUE</span><strong id="scenarioRevenue">—</strong></div></div>
+        <p id="scenarioInfo" class="scenario-note">Select a tract to compare your scenario with local rent.</p>
+        <p id="drivers" class="footnote inset">Model influences: —</p>
+      </article>
+    </section>
+
+    <footer>
+      <span>TEAM 88 · SHORT-TERM RENTAL EXPLORER</span>
+      <span>Inside Airbnb 2026 · ACS 2024 · TIGER 2024 · Census-tract summaries</span>
+      <p>Model predictions and SHAP explanations are exploratory. Tract review summaries use keyword-based rules. No personally identifying listing locations are displayed.</p>
+    </footer>
+  </main>
+  <noscript><p class="no-script">Enable JavaScript to view the interactive dashboard.</p></noscript>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
