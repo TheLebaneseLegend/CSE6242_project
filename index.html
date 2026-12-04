@@ -3,141 +3,149 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Team 88 | Neighborhood Explorer</title>
-  <meta name="description" content="Interactive short-term rental map for Austin and Nashville, with pricing, guest reviews, and neighborhood comparisons.">
+  <meta name="description" content="Census-tract explorer for short-term rentals, guest feedback, and rental economics in Austin and Nashville.">
+  <title>Short-Term Rental Explorer | Team 88</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-  <main class="shell">
-    <header class="header">
-      <p class="brand">GEORGIA TECH <span>/</span> TEAM 88 <span>/</span> ANALYTICS</p>
-      <div class="header-content">
-        <div>
-          <p class="eyebrow">SHORT-TERM RENTAL PRICING &amp; GUEST EXPERIENCE</p>
-          <h1>Neighborhood explorer<span class="period">.</span></h1>
-          <p class="intro">Explore Airbnb prices, guest feedback, and rental economics across Austin and Nashville.</p>
-        </div>
-        <span class="header-tag">INTERACTIVE CLASS PROJECT</span>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top"><span class="brand-mark">88<span class="dot">.</span></span><span>STR Explorer</span></a>
+      <span class="header-tag">CSE 6242 · FALL 2026</span>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">NEIGHBORHOOD INTELLIGENCE</p>
+        <h1>See the rental market<br><em>from every angle.</em></h1>
+        <p class="intro-copy">Explore observed nightly prices, guest-review themes, calendar availability, and rental economics by census tract.</p>
       </div>
-    </header>
+      <div class="intro-aside"><span class="aside-icon">↗</span><strong>Two cities. One perspective.</strong><span>Austin and Nashville · Inside Airbnb and Census data</span></div>
+    </section>
+
+    <div class="coverage-notice" role="note">
+      <span class="coverage-icon">i</span>
+      <div><strong>Data availability is shown throughout the dashboard.</strong><span>Observed statistics and completed review summaries are shown normally. Results without a final handoff are disabled in gray; no replacement estimates are shown.</span></div>
+    </div>
 
     <section class="toolbar" aria-label="Map filters">
-      <label>City
-        <select id="citySelect">
-          <option value="austin">Austin, TX</option>
-          <option value="nashville">Nashville, TN</option>
-        </select>
-      </label>
-      <label>Color map by
-        <select id="metricSelect">
-          <option value="price">Median nightly price</option>
-          <option value="predicted">Predicted nightly price</option>
-          <option value="listings">Number of listings</option>
-          <option value="density">Listings per 1,000 housing units</option>
-          <option value="ratio">STR / long-term rent ratio</option>
-        </select>
-      </label>
-      <button id="resetMap" class="secondary-button" type="button">Reset map view</button>
+      <div class="control"><label for="citySelect">City</label><select id="citySelect"><option value="austin">Austin, TX</option><option value="nashville">Nashville, TN</option></select></div>
+      <div class="control control-wide"><label for="metricSelect">Shade map by</label><select id="metricSelect">
+        <option value="median_price">Median nightly price</option>
+        <option value="n_listings">Number of listings</option>
+        <option value="listings_per_1k_units">Listings per 1,000 homes</option>
+        <option value="str_to_ltr_ratio">STR / long-term rent ratio</option>
+        <option value="median_occupied_nights">Estimated occupied nights</option>
+        <option value="negative_share">Negative review sentiment</option>
+      </select></div>
+      <div class="toolbar-right"><span class="live-dot"></span><span id="dataStatus" role="status">Loading data…</span></div>
     </section>
 
-    <section class="kpis" aria-label="City overview">
-      <div><span>LISTINGS</span><strong id="cityListings">—</strong><small>Across all mapped tracts</small></div>
-      <div><span>TYPICAL NIGHTLY PRICE</span><strong id="cityPrice">—</strong><small>Median of tract medians</small></div>
-      <div><span>RECENT REVIEWS</span><strong id="cityReviews">—</strong><small>Within processed review data</small></div>
+    <section class="kpi-strip" aria-label="City summary">
+      <div class="kpi"><span>ACTIVE MARKET</span><strong id="cityName">—</strong><small id="cityTracts">—</small></div>
+      <div class="kpi"><span>REPORTED LISTINGS</span><strong id="cityListings">—</strong><small>All reported listings</small></div>
+      <div class="kpi"><span>MEDIAN TRACT PRICE</span><strong id="cityPrice">—</strong><small>Tracts with observed prices</small></div>
+      <div class="kpi"><span>TRACTS WITH REVIEWS</span><strong id="cityCoverage">—</strong><small>BERTopic / DistilBERT coverage</small></div>
     </section>
 
-    <section class="main-grid">
-      <article class="card map-card">
-        <div class="card-head">
-          <div><p class="eyebrow">01 / MAP</p><h2>Explore neighborhoods</h2><p>Click a shaded census tract to update the details and charts.</p></div>
-          <span class="soft-tag">CLICK A TRACT</span>
-        </div>
-        <div id="map" aria-label="Interactive census tract map"></div>
-        <div class="map-bottom">
-          <div class="legend">
-            <strong id="legendTitle">Median nightly price</strong>
-            <div id="legendColors" class="legend-swatches"></div>
-            <div class="legend-ends"><span id="legendLow">—</span><span id="legendHigh">—</span></div>
-          </div>
-          <span class="missing"><i></i> No data</span>
-        </div>
-        <p id="mapStatus" class="footnote map-status">Loading map data…</p>
+    <section class="map-grid">
+      <article class="panel map-panel">
+        <div class="panel-heading"><div><p class="eyebrow">01 / GEOGRAPHIC VIEW</p><h2>Explore the neighborhoods</h2></div><button type="button" id="resetMap" class="text-button">Reset map ↗</button></div>
+        <p class="panel-description">Click a census tract to update the charts. Darker colors show higher values for the selected map metric.</p>
+        <div class="map-frame"><div id="map" role="application" aria-label="Interactive census tract map"></div><div class="map-overlay"><span class="map-overlay-dot"></span><span id="mapCounter">Select a census tract</span></div></div>
+        <div class="legend"><span id="legendTitle">Median nightly price</span><div id="legendSwatches" class="legend-colors" aria-hidden="true"></div><div class="legend-scale"><span id="legendLow">Low</span><span id="legendHigh">High</span></div><small>Gray = missing observations</small></div>
       </article>
 
-      <article class="card tract-card">
-        <div class="card-head"><div><p class="eyebrow">02 / SELECTED TRACT</p><h2 id="tractName">Select a tract</h2><p id="tractId">Click an area on the map</p></div></div>
-        <div class="tract-metrics">
-          <div><span>Observed nightly price</span><strong id="tractPrice">—</strong></div>
-          <div><span>Rental listings</span><strong id="tractListings">—</strong></div>
-          <div><span>Guest rating</span><strong id="tractRating">—</strong></div>
-          <div><span>Occupied nights / yr*</span><strong id="tractNights">—</strong></div>
+      <article class="panel tract-panel" aria-live="polite">
+        <div class="panel-heading"><div><p class="eyebrow">02 / NEIGHBORHOOD SNAPSHOT</p><h2 id="tractName">Select a census tract</h2></div><span class="selected-tag">SELECTED TRACT</span></div>
+        <p id="tractSubtitle" class="panel-description">Details update when a census tract is selected.</p>
+        <div class="tract-stats">
+          <div><span>Observed median nightly price</span><strong id="tractPrice">—</strong></div>
+          <div><span>Reported listings</span><strong id="tractListings">—</strong></div>
+          <div><span>Estimated occupied nights</span><strong id="tractNights">—</strong></div>
+          <div><span>Mean guest rating</span><strong id="tractRating">—</strong></div>
         </div>
-        <div class="subhead"><h3>Observed vs. modeled nightly price</h3><span>LightGBM baseline</span></div>
-        <div id="priceChart" class="chart" aria-label="Observed versus predicted nightly price"></div>
-        <p id="priceNote" class="footnote inset">Modeled values are estimates, not recommended prices.</p>
+        <div class="divider"></div>
+        <h3>Neighborhood context</h3>
+        <div class="context-list">
+          <div><span>Median household income</span><b id="tractIncome">—</b></div>
+          <div><span>Median gross monthly rent</span><b id="tractRent">—</b></div>
+          <div><span>Listings per 1,000 homes</span><b id="tractDensity">—</b></div>
+          <div><span>Review sentiment, negative</span><b id="tractNegative">—</b></div>
+        </div>
+        <p class="fine-print">Observed data are tract aggregates. Missing values appear as “Not available,” never as zero.</p>
       </article>
     </section>
 
-    <section class="secondary-grid">
-      <article class="card">
-        <div class="card-head">
-          <div><p class="eyebrow">03 / SEASONALITY</p><h2>Seasonal patterns</h2><p>Monthly signals for the selected tract.</p></div>
-          <label class="mini-control">Show
-            <select id="seasonSelect">
-              <option value="availability">Unavailable calendar nights</option>
-              <option value="reviews">Recent review counts</option>
-            </select>
-          </label>
-        </div>
-        <div id="seasonChart" class="chart" aria-label="Monthly seasonal activity"></div>
-        <p class="footnote inset">Unavailable dates are not confirmed bookings. Review and calendar periods differ.</p>
+    <div class="section-break"><p class="eyebrow">THE NEIGHBORHOOD IN DETAIL</p><h2>Go beyond the map.</h2><p>Each available chart responds to the tract selected above.</p></div>
+
+    <section class="charts-grid">
+      <article class="panel" id="pricingPanel">
+        <div class="panel-heading"><div><p class="eyebrow">03 / PRICING</p><h2>Observed vs. predicted</h2></div><span class="tag tag-partial">PARTIAL DATA</span></div>
+        <p class="panel-description">Observed median nightly prices are available. The team's final review-augmented predictions have not been supplied.</p>
+        <div id="priceChart" class="chart"></div>
+        <div class="missing-inline" id="priceMissing"><span class="missing-icon">—</span><div><strong>Predicted nightly price: data not provided</strong><small>Final price-model tract predictions are required for this comparison.</small></div></div>
+        <p class="fine-print">No reference-model values have been substituted for the missing final predictions.</p>
       </article>
 
-      <article class="card">
-        <div class="card-head"><div><p class="eyebrow">04 / GUEST REVIEWS</p><h2>What guests mention</h2><p>Common themes in sampled recent reviews.</p></div></div>
-        <div class="key"><span><i class="positive"></i> Praise</span><span><i class="negative"></i> Complaints</span></div>
-        <div id="reviewChart" class="chart" aria-label="Review theme counts"></div>
-        <div class="review-examples">
-          <p><strong>Positive example</strong><span id="positiveQuote">—</span></p>
-          <p><strong>Complaint example</strong><span id="negativeQuote">—</span></p>
-        </div>
-        <p class="footnote inset">Exploratory keyword matching, not the final BERTopic / sentiment model.</p>
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">04 / SEASONAL PATTERNS</p><h2>Availability over time</h2></div><span class="tag">CALENDAR DATA</span></div>
+        <p class="panel-description">Drag across months to select a period. The summary updates from actual calendar and review-count aggregates.</p>
+        <div id="seasonChart" class="chart chart-season"></div>
+        <p id="seasonSummary" class="chart-summary">Select a tract to see seasonal activity.</p>
+        <p class="fine-print">Unavailable calendar nights include owner-blocked dates, so they are not verified bookings. Other panels cannot be filtered by month from these exports.</p>
       </article>
 
-      <article class="card">
-        <div class="card-head"><div><p class="eyebrow">05 / RENTAL ECONOMICS</p><h2>Short-term or long-term?</h2><p>Annual revenue estimates compared with neighborhood rent.</p></div></div>
-        <div id="rentChart" class="chart" aria-label="Annual short-term revenue and annual rent comparison"></div>
-        <div class="economics-numbers"><div><span>STR / RENT RATIO</span><strong id="rentRatio">—</strong></div><div><span>BREAK-EVEN NIGHTS*</span><strong id="breakEven">—</strong></div></div>
-        <p class="footnote inset">*Illustrative gross revenue comparison. Costs, fees, and taxes are excluded; estimates are not profits.</p>
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">05 / GUEST EXPERIENCE</p><h2>What guests are saying</h2></div><div class="mini-control"><label for="topicSort">Show</label><select id="topicSort"><option value="common">Common themes</option><option value="complaints">Negative mentions</option></select></div></div>
+        <p class="panel-description">Observed sentence counts grouped by BERTopic, with DistilBERT sentiment classifications.</p>
+        <div class="sentiment-line"><span>Negative sentence share</span><b id="negativeShare">—</b><small id="reviewCoverage">—</small></div>
+        <div id="topicChart" class="chart"></div>
+        <p class="fine-print">Green bars show all classified theme sentences; brown segments indicate negatively classified sentences.</p>
+        <p class="fine-print">Topic names are provisional and the model predictions have not been independently human-validated.</p>
+        <div class="missing-inline evidence-missing"><span class="missing-icon">—</span><div><strong>Topic-linked example sentences: data not provided</strong><small>No review excerpts are presented as evidence of specific topics without a verified topic-to-sentence export.</small></div></div>
+        <div class="rating-missing" aria-disabled="true"><div class="rating-missing-head"><b>Bottom-quartile rating drivers</b><span class="tag tag-missing">DATA NOT PROVIDED</span></div><p>Final rating-classifier predictions and complaint-driver rankings were not included in the handoff.</p><div class="ghost-bars"><i></i><i></i><i></i></div></div>
       </article>
 
-      <article class="card">
-        <div class="card-head"><div><p class="eyebrow">06 / WHAT-IF</p><h2>Try a different listing</h2><p>Change a few features and see the model's estimated rate.</p></div></div>
-        <div class="inputs">
-          <label>Bedrooms <b id="bedLabel">2</b><input id="bedrooms" type="range" min="1" max="5" value="2" step="1"></label>
-          <label>Guest capacity
-            <select id="guests"><option value="2">2 guests</option><option value="4" selected>4 guests</option><option value="6">6 guests</option><option value="8">8 guests</option></select>
-          </label>
-        </div>
-        <div class="check-row"><label><input type="checkbox" id="pool"> Pool</label><label><input type="checkbox" id="parking"> Free parking</label></div>
-        <div class="inputs nights-input"><label>Occupied nights / year <b id="nightsLabel">120</b><input id="nights" type="range" min="0" max="365" value="120" step="5"></label></div>
-        <div class="scenario-output"><div><span>MODELED NIGHTLY RATE</span><strong id="scenarioPrice">—</strong></div><div><span>HYPOTHETICAL GROSS REVENUE</span><strong id="scenarioRevenue">—</strong></div></div>
-        <p id="scenarioInfo" class="scenario-note">Select a tract to compare your scenario with local rent.</p>
-        <p id="drivers" class="footnote inset">Model influences: —</p>
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">06 / RENTAL ECONOMICS</p><h2>Short-term vs. long-term</h2></div><span class="tag">ESTIMATED DATA</span></div>
+        <p class="panel-description">Compare estimated annual short-term rental revenue with ACS-based annual long-term rent.</p>
+        <div id="rentChart" class="chart"></div>
+        <div class="dual-stats"><div><span>STR / long-term ratio</span><strong id="rentRatio">—</strong></div><div><span>Gross break-even nights*</span><strong id="breakEven">—</strong></div></div>
+        <p class="fine-print">* Simple annual rent divided by the observed tract median nightly price, without operating expenses, fees, or taxes.</p>
+        <div class="sensitivity sensitivity-missing" aria-disabled="true"><div class="sensitivity-heading"><b>Occupancy sensitivity</b><span class="tag tag-missing">DATA NOT PROVIDED</span></div><div class="ghost-range" aria-hidden="true"><i></i></div><p class="fine-print">No validated review-rate sensitivity export was provided. The earlier illustrative scaling assumption has been removed.</p></div>
       </article>
     </section>
 
-    <footer>
-      <span>TEAM 88 · SHORT-TERM RENTAL EXPLORER</span>
-      <span>Inside Airbnb 2026 · ACS 2024 · TIGER 2024 · Census-tract summaries</span>
-      <p>Model predictions and SHAP explanations are exploratory. Tract review summaries use keyword-based rules. No personally identifying listing locations are displayed.</p>
-    </footer>
+    <section class="panel whatif-panel whatif-unavailable" aria-disabled="true">
+      <div class="panel-heading"><div><p class="eyebrow">07 / WHAT-IF ANALYSIS</p><h2>What could this listing earn?</h2></div><span class="tag tag-missing">DATA NOT PROVIDED</span></div>
+      <p class="panel-description">This proposed feature would update predicted prices and SHAP drivers when listing characteristics change. The final model's scenario predictions were not supplied.</p>
+      <div class="whatif-grid">
+        <fieldset class="scenario-controls disabled-controls" disabled>
+          <div class="field-grid"><div class="control"><label for="bedrooms">Bedrooms</label><select id="bedrooms"><option>Model required</option></select></div><div class="control"><label for="guests">Guests</label><select id="guests"><option>Model required</option></select></div></div>
+          <div class="scenario-amenities"><label class="toggle"><input type="checkbox"><span>Pool</span></label><label class="toggle"><input type="checkbox"><span>Free parking</span></label><label class="toggle"><input type="checkbox"><span>Workspace</span></label></div>
+          <div class="slider-top"><label for="nights">Occupied nights per year</label><strong>—</strong></div><input id="nights" type="range" min="0" max="365" value="0"><div class="slider-endpoints"><span>0 nights</span><span>365 nights</span></div>
+        </fieldset>
+        <div class="scenario-results disabled-results">
+          <div class="scenario-kpis"><div><span>Predicted nightly rate</span><strong>—</strong></div><div><span>Predicted gross revenue</span><strong>—</strong></div></div>
+          <div class="missing-inline"><span class="missing-icon">—</span><div><strong>What-if predictions unavailable</strong><small>Requires final model predictions by scenario, plus SHAP drivers for explanations.</small></div></div>
+          <h3>Leading model drivers</h3><div class="ghost-bars"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="methodology"><div><p class="eyebrow">DATA & METHODS</p><h2>How to read this explorer.</h2></div><div class="method-columns"><p>Tract boundaries and observed listing statistics come from processed Inside Airbnb and ACS data. Calendar unavailability is not observed occupancy; STR income is estimated, not audited.</p><p>BERTopic and DistilBERT results come from the supplied team handoff. Final pricing models, SHAP, rating predictions, and sensitivity analyses are left unavailable where supporting exports are missing.</p></div></section>
   </main>
-  <noscript><p class="no-script">Enable JavaScript to view the interactive dashboard.</p></noscript>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <footer class="site-footer"><div class="container footer-inner"><span><strong>TEAM 88</strong> · Short-Term Rental Pricing & Guest Experience Explorer</span><span>Inside Airbnb · ACS 2024 · TIGER 2024 · CSE 6242</span></div></footer>
+  <div class="toast" id="errorToast" role="alert" hidden></div>
 </body>
 </html>

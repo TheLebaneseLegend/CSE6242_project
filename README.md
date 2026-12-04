@@ -1,66 +1,69 @@
-# Team 88 — Short-Term Rental Neighborhood Explorer
+# Team 88 — Short-Term Rental Pricing & Guest Experience Explorer
 
-A simplified interactive dashboard for the course project **Short-Term Rental Pricing & Guest Experience Explorer**. The site uses **Leaflet** for the clickable census-tract map and **D3.js** for the choropleth colors and SVG charts.
+Interactive census-tract dashboard for **Austin, Texas** and **Nashville, Tennessee**. Uses **Leaflet** for the map and **D3** for map colors, comparisons, seasonal charts, review-topic bars, and the month brush. All data are separate **GeoJSON/JSON files** in `data/`. No backend, build step, or API key is required.
 
-This version keeps the green-and-cream look from the earlier dashboard, but reduces the number of filters and panels. It intentionally uses plain JavaScript rather than React, Dash, or a build system.
+## Run locally
 
-## Start here
+From the project folder:
 
-1. Extract the ZIP into a folder.
-2. Open `index.html` in a browser. The processed data is included in `data.js`, so no API or local data request is necessary.
-3. If your browser limits local files, run `python -m http.server 8000` in this folder and open `http://localhost:8000`.
+```bash
+python -m http.server 8000
+```
 
-**Internet is required** for the Leaflet and D3 libraries (loaded from public CDNs) and the OpenStreetMap background tiles. **No API key is needed.** Tract polygons are provided by `data.js`, not requested from a server.
+Open <http://localhost:8000/>. Browsers generally block JSON `fetch()` requests from a `file://` page, so **do not open `index.html` directly**. D3, Leaflet, fonts, and OpenStreetMap tiles need an internet connection. Map polygons use the project's local GeoJSON and can render without map tiles once the libraries are loaded.
 
-## GitHub Pages
+## Files
 
-1. Create a **public** GitHub repository (or a repository with Pages enabled under your plan).
-2. Upload the **extracted contents** of the project into the repository's root. `index.html` should sit at the top level next to `app.js`.
-3. In repository **Settings → Pages**, set Source to **Deploy from a branch**, branch `main`, folder `/(root)`; save.
-4. The site will appear at `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/` once deployment finishes.
+```text
+index.html                      Page structure and accessibility labels
+styles.css                      Green-and-cream styling and disabled states
+app.js                          Leaflet map and straightforward D3 charts
+data/
+  austin.geojson                Austin tract boundaries and observed indicators
+  nashville.geojson             Nashville tract boundaries and observed indicators
+  austin_seasonality.json       Monthly calendar unavailability and review counts
+  nashville_seasonality.json    Same measures for Nashville
+  austin_reviews.json           Team BERTopic / DistilBERT tract summaries
+  nashville_reviews.json        Team BERTopic / DistilBERT tract summaries
+  feature_status.json           Explicit missing-result inventory (no estimates)
+  README.md                     Data definitions and provenance
+scripts/
+  validate_data.py              Standard-library data integrity checks
+README.md                       Setup and known limitations
+README.txt                      Brief installation and execution instructions
+```
 
-If you already have a Pages site, replace the old website files with the new files in this ZIP, then commit changes.
+## Available displays
 
-## What is included
+- **Geographic map:** listing counts, listing density, median nightly price, estimated occupied nights, STR/long-term rent ratio, and negative sentence share. Missing metrics shade tracts gray.
+- **Neighborhood snapshot:** observed rental, demographic, and review-sentiment measures.
+- **Pricing panel:** observed median nightly prices only; the unavailable predicted-price comparison is gray.
+- **Seasonality:** actual exported calendar-unavailability and review counts by month. Select a month range using the D3 brush; only the seasonal summary updates. Monthly price and topic filters are not supported by the supplied summaries.
+- **Guest themes:** tract-level BERTopic theme counts and DistilBERT sentence sentiment, with a switch between common themes and the largest numbers of negative mentions.
+- **Rental economics:** available STR annual revenue estimates, ACS-based annual rent, ratio, and a clearly labeled simple gross break-even calculation.
 
-| File | Contents |
-| --- | --- |
-| `index.html` | Readable HTML structure for the map and cards |
-| `styles.css` | Colors, spacing, responsive layout |
-| `app.js` | Leaflet map, D3 color scale, charts, and interactions (~210 lines) |
-| `data.js` | Static Austin and Nashville tract data and precomputed model scenarios |
-| `README.md` | These instructions and project limitations |
+## Missing outputs
 
-## How to use the dashboard
+1. **Review-augmented price-model predictions** by tract, for an observed-versus-predicted comparison.
+2. **Final SHAP contribution data** for neighborhood explanations.
+3. **Bottom-quartile rating-model results** and complaint-driver rankings.
+4. **Topic-to-sentence-linked evidence excerpts**, verified as belonging to a specific BERTopic theme.
+5. **Team-computed occupancy sensitivity bounds** based on documented assumptions.
+6. **Final model-based what-if scenario predictions** for bedrooms, guests, and amenities.
 
-- Select **Austin** or **Nashville**. The map starts on an example tract in each city.
-- Change **Color map by** to compare observed prices, modeled prices, listing counts, listing density, or short-term-to-long-term rental revenue ratios.
-- **Click a census tract** to update its nightly-price comparison, review themes, seasonality, revenue comparison, and what-if estimates.
-- Use the **Seasonality** selector to choose between calendar unavailable share and monthly review counts.
-- In **What-if**, change bedrooms, guest capacity, pool, parking, and assumed occupied nights. The price comes from precomputed LightGBM scenario predictions, while gross revenue is simply `predicted nightly rate × assumed occupied nights`.
+## Interpretation and caveats
 
-## What was simplified
+- Calendar **unavailability is not necessarily a booking**: unavailable dates may include host blocks. The calendar measures are not a direct measure of seasonally booked nights.
+- `median_occupied_nights` and STR revenue are **review-based estimates** from the team's processed Inside Airbnb data, not verified transactions.
+- The STR-to-long-term ratio is a tract aggregate: estimated revenue for active entire-home STR listings compared with an ACS-based annual rent measure. It is not a listing-level profit or a causal estimate of impacts on rents.
+- The “gross break-even nights” calculation is **annual long-term rent ÷ observed tract median nightly price**, excluding platform fees, operating expenses, taxes and mismatches in unit type.
+- Review-topic labels are **provisional**, and the submitted BERTopic/DistilBERT predictions have **not yet been human-validated**. The negative share refers to classified sentence segments, not the share of dissatisfied guests.
+- The review charts are aggregated across the source time span. Selecting months only updates the seasonal chart: monthly review-topic associations and monthly tract prices were not included in the exports.
+- Coordinates may be location-jittered; the dashboard presents tract-level statistics rather than listing addresses.
 
-The earlier version included a tract search, listing-type filter, nine map metrics, four overview statistics, a month-brush interaction, modeled rating-risk indicators, and a separate SHAP bar chart. These have been removed. The new version still demonstrates the key ideas from the proposal, but is easier to explain and maintain.
+## Sources
 
-## Data & methodological notes
-
-- **Geography:** 471 Austin-area tracts and 174 Nashville tracts. All geography is aggregated to census tracts, not individual properties.
-- **Observed prices:** Nightly listing-price medians computed from Inside Airbnb data. The city overview's typical price is the *median of tract-level medians*, not a listing-weighted city median.
-- **Predicted prices:** A LightGBM baseline trained on Nashville data and evaluated on held-out Nashville tracts and Austin as an external city. These are estimates and may be inaccurate for specific properties.
-- **What-if:** Predictions for the displayed combinations of bedrooms, guest capacity, pool, and parking were precomputed from the model. Displayed SHAP associations are explanatory contributions; **they do not establish causal price effects**. The model does not yet incorporate the final proposed review-sentiment features.
-- **Seasonality:** Future calendar unavailable dates are not equivalent to confirmed occupancy. Reviews come from a different time window; the two signals are not directly comparable.
-- **Guest themes:** Counts and example excerpts derive from exploratory keyword matching against a systematic recent-review sample (examples come from source reviews), not the originally proposed BERTopic model or a validated sentiment classifier. Counts represent mentions, not unique guest experiences.
-- **STR economics:** Estimated annual STR revenue (active entire homes) versus neighborhood long-term annual rent is a *gross* comparison. The break-even night estimate uses annual long-term rent divided by the tract's observed median entire-home nightly price. Operating expenses, fees, taxes, vacancy, and property differences are excluded.
-- **Missing observations:** Tracts with insufficient data will display N/A rather than fabricated estimates.
-
-**Sources:** Inside Airbnb Austin (September 17, 2026) and Nashville (September 19, 2026), American Community Survey 2024 five-year tract estimates, TIGER 2024 tract boundaries. Models, review rules, and aggregations are provided from the team's existing processed data export.
-
-## Easy edits
-
-- Change **colors** in the first few lines of `styles.css` and the `green` array near the top of `app.js`.
-- Change the **map dropdown options** in `index.html`; `metricNames` and `value()` in `app.js` control the label and value.
-- Edit **card headings and explanatory text** directly in `index.html`.
-- `data.js` is a generated data export. **Do not hand-edit its contents**; replace it if the team reruns preprocessing or produces improved model results.
-
-The site contains no backend, build step, paid map provider, or API key.
+- Processed **Inside Airbnb** Nashville (Sept. 19, 2026) and Austin (Sept. 17, 2026) data, joined to **2024 ACS 5-year** and **2024 TIGER tract** geography.
+- Team 88 processed tract and calendar exports from the earlier dashboard/data pipeline.
+- **Team88_Dashboard_Review_Data** BERTopic/DistilBERT handoff (Dec. 4, 2026), aggregated to census tracts. Review/model evaluation material is separate and is not displayed as completed human validation.
+- Team 88 proposal and progress report define the eventual model and interface goals. Their proposed components remain disabled unless backed by a delivered export.

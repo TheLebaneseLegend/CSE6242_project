@@ -1,0 +1,26 @@
+{
+  "price_predictions": {
+    "available": false,
+    "required": "Final review-augmented price predictions by census tract"
+  },
+  "shap_drivers": {
+    "available": false,
+    "required": "Final-model SHAP contributions by census tract and scenario"
+  },
+  "rating_drivers": {
+    "available": false,
+    "required": "Bottom-quartile rating classifier predictions and top complaint drivers"
+  },
+  "topic_evidence": {
+    "available": false,
+    "required": "Topic-linked, source-verified praise and complaint sentences"
+  },
+  "occupancy_sensitivity": {
+    "available": false,
+    "required": "Team-calculated occupancy sensitivity band using documented assumptions"
+  },
+  "what_if": {
+    "available": false,
+    "required": "Final-model predictions for changes in bedrooms, capacity, and amenities"
+  }
+}
