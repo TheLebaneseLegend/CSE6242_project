@@ -19,3 +19,13 @@ for city,expected in [('austin',471),('nashville',174)]:
         if r['n_sentences']>0:
             assert r['negative_share'] is not None and 0<=r['negative_share']<=1
     print(city.title(),':',len(ids),'tracts,',len(review),'review records,',len(season),'season records – OK')
+
+for city, expected in [('austin',258),('nashville',166)]:
+    model=json.loads((root/f'{city}_whatif.json').read_text())
+    scenario_data=model['scenarios']
+    assert len(scenario_data)==expected
+    assert all(len(rows)==160 for rows in scenario_data.values())
+    assert set(scenario_data).issubset({str(f['properties']['geoid']) for f in json.loads((root/f'{city}.geojson').read_text())['features']})
+    for rows in scenario_data.values():
+        assert all(isinstance(r[0],(int,float)) and r[0]>0 for r in rows)
+    print(city.title(),':',len(scenario_data),'baseline what-if tracts, 160 scenarios each – OK')

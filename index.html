@@ -114,15 +114,44 @@
       </section>
     </div>
 
-    <section class="card whatif disabled-card" aria-label="What-if analysis not available">
-      <div class="card-head"><div><h2>What-if pricing</h2><p>Planned model-based listing adjustments</p></div><span class="muted-tag">Not available</span></div>
-      <div class="whatif-fields" aria-disabled="true">
-        <label>Bedrooms <input type="range" disabled min="0" max="5" value="2"></label>
-        <label>Guest capacity <input type="range" disabled min="1" max="10" value="4"></label>
-        <label><input type="checkbox" disabled> Free parking</label>
-        <label><input type="checkbox" disabled> Pool</label>
+    <section class="card whatif" aria-label="What-if pricing analysis">
+      <div class="card-head">
+        <div>
+          <h2>What-if pricing</h2>
+          <p>Try different listing characteristics and explore a baseline model estimate.</p>
+        </div>
+        <span class="muted-tag">Exploratory model</span>
       </div>
-      <p class="small muted">Requires the final trained price model's scenario predictions and explanations. No synthetic predictions are displayed.</p>
+      <div class="whatif-fields">
+        <label for="whatifBedrooms">Bedrooms
+          <select id="whatifBedrooms">
+            <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option>
+            <option value="4">4</option><option value="5">5</option>
+          </select>
+        </label>
+        <label for="whatifGuests">Guest capacity
+          <select id="whatifGuests">
+            <option value="2">2 guests</option><option value="4" selected>4 guests</option>
+            <option value="6">6 guests</option><option value="8">8 guests</option>
+          </select>
+        </label>
+        <label class="check-field"><input id="whatifPool" type="checkbox"> Pool</label>
+        <label class="check-field"><input id="whatifParking" type="checkbox"> Free parking</label>
+        <label class="check-field"><input id="whatifWorkspace" type="checkbox"> Workspace</label>
+      </div>
+      <div class="whatif-results" aria-live="polite">
+        <div><span>Modeled nightly rate</span><strong id="whatifPrice">—</strong></div>
+        <div><span>Change from starting scenario</span><strong id="whatifDelta">—</strong></div>
+        <div><span>Observed tract median (all types)</span><strong id="whatifObserved">—</strong></div>
+      </div>
+      <div class="whatif-bottom">
+        <div>
+          <h3>Top model factors</h3>
+          <div id="whatifDrivers" class="chart" role="img" aria-label="Baseline model feature contributions"></div>
+        </div>
+        <p class="small muted" id="whatifNote">Model scenarios load with the selected city.</p>
+      </div>
+      <p class="small muted whatif-caveat">Estimates come from a previous LightGBM baseline using listing details and census data, <strong>not</strong> the final review-augmented model. Other characteristics are held at tract reference values. Feature contributions are associations, not causal effects.</p>
     </section>
 
     <footer><span>Team 88 · Nashville & Austin</span><span id="dataStatus">Loading data…</span><span>Sources: Inside Airbnb, ACS 2024, TIGER 2024</span></footer>

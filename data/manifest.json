@@ -9,7 +9,8 @@
       "tracts_with_review_summary": 471,
       "tracts_with_seasonality": 471,
       "median_of_tract_median_prices": 211.2025,
-      "median_of_valid_str_rent_ratios": 0.9501203752487999
+      "median_of_valid_str_rent_ratios": 0.9501203752487999,
+      "tracts_with_baseline_whatif": 258
     },
     "nashville": {
       "tracts": 174,
@@ -19,7 +20,8 @@
       "tracts_with_review_summary": 174,
       "tracts_with_seasonality": 174,
       "median_of_tract_median_prices": 218.09,
-      "median_of_valid_str_rent_ratios": 1.5565717127183816
+      "median_of_valid_str_rent_ratios": 1.5565717127183816,
+      "tracts_with_baseline_whatif": 166
     }
   },
   "source_notes": {
@@ -27,13 +29,14 @@
     "reviews": "BERTopic/DistilBERT tract summaries from Team88_Dashboard_Review_Data handoff (previous JSON export). Topic labels are provisional.",
     "seasonality": "Monthly calendar-unavailability and review counts from previous processed dashboard exports. Unavailable is not necessarily booked.",
     "pricing": "Observed median price (not a model prediction).",
-    "revenue": "Review-based estimated annual STR revenue for active entire-home listings. Long-term rent is 12 \u00d7 tract ACS median gross rent."
+    "revenue": "Review-based estimated annual STR revenue for active entire-home listings. Long-term rent is 12 \u00d7 tract ACS median gross rent.",
+    "whatif": "Exploratory LightGBM baseline scenarios from earlier model preparation using Nashville listing features and ACS context. Used as a provisional, explicitly labeled scenario model, not the final review-augmented Team 88 model."
   },
   "unavailable": [
     "Final review-augmented predicted prices",
-    "Final SHAP drivers and scenario predictions",
     "Bottom-quartile rating model outputs",
     "Tract-linked review evidence sentences",
-    "Validated occupancy sensitivity bands"
+    "Validated occupancy sensitivity bands",
+    "Final review-augmented price model and SHAP outputs (dashboard shows only exploratory baseline alternatives)"
   ]
 }

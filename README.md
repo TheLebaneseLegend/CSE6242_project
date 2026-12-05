@@ -23,6 +23,7 @@ Upload the **contents of this folder** to the root of a repository. Under Settin
 - `data/austin.geojson`, `data/nashville.geojson` — processed census tract polygons and observed listing/ACS metrics from the team pipelines.
 - `data/*_reviews.json` — team BERTopic/DistilBERT tract-level review summaries, exported earlier for the dashboard.
 - `data/*_seasonality.json` — processed monthly calendar unavailability and review counts.
+- `data/*_whatif.json` — precomputed scenario predictions and top feature contributions from the earlier LightGBM listing + ACS baseline. These are stored separately from JavaScript, with no inference server required.
 - `data/manifest.json` — dataset provenance and coverage figures.
 - `scripts/check_data.py` — checks source integrity and joins.
 - `check.html` — shows which local files loaded or failed.
@@ -35,7 +36,7 @@ Upload the **contents of this folder** to the root of a repository. Under Settin
 - Seasonal bar chart with month brushing. The brush updates **the seasonal summary only**: monthly pricing, topic, or rent exports were not supplied and should not be represented as month-specific.
 - BERTopic theme counts and negative classifications from DistilBERT.
 - Annual gross STR revenue versus ACS annual long-term rent. The displayed dollar difference is simply the difference between two source estimates, not net profit.
-- An intentionally **disabled** what-if section.
+- A **functional what-if panel** using precomputed scenarios from an exploratory LightGBM price model trained on Nashville listings and ACS fields. Bedrooms, capacity, pool, free parking, and workspace update the estimated price and four leading baseline-model SHAP contributions. This is not the team's final review-augmented model.
 
 ## Interpretation / limitations
 
@@ -44,10 +45,12 @@ Upload the **contents of this folder** to the root of a repository. Under Settin
 - Calendar nights marked unavailable may include bookings, host blocks, or other restrictions. Do not interpret the share as confirmed occupancy.
 - Sentiment labels are model classifications; topic names are provisional and are not yet human-validated.
 - Missing tracts are never interpreted as $0 prices or 0% sentiment.
-- Final review-augmented price predictions, SHAP/scenario exports, rating-driver model, linked evidence sentences, and verified occupancy-sensitivity outputs were **not supplied**. No substitute values are generated. The what-if controls remain visibly inactive.
+- The team's final review-augmented price model and SHAP exports, rating-driver model, linked review evidence sentences, and verified occupancy-sensitivity outputs were **not supplied**. The what-if uses **existing exploratory LightGBM baseline predictions** derived from the earlier model-preparation process, not the unavailable final team model; it is clearly labeled as such. No synthetic actual listing prices or fake validation results are used.
+- Each scenario uses a representative entire-home reference listing in the selected tract (other attributes fixed), changing bedrooms, guest capacity, pool, free parking, and workspace. Only tracts with enough modeled listings have scenario tables; other tracts show missing model data. Model SHAP contributions describe association, not causation.
+- The baseline model was trained on Nashville September 2026 data and applied to Austin as an external city. The scenario grid has five bedroom values, four guest capacities, and eight amenity combinations (160 precomputed scenarios per covered tract).
 
 ## Data validation
 
 Run `python scripts/check_data.py`. This confirms 471 Austin and 174 Nashville tracts, unique tract IDs, matching joined IDs, 12 months per tract, calendar arithmetic, and valid review share bounds.
 
-For more details about methodology, see the team's proposal and progress report. The site is a descriptive prototype with linked analytical panels, not a deployed machine-learning inference service.
+For more details about methodology, see the team's proposal and progress report. The site is a descriptive dashboard with an exploratory, precomputed ML what-if panel; it does not run machine-learning inference in the browser.

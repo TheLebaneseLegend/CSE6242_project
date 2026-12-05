@@ -20,7 +20,8 @@ let map;
 const state = {
   city:'austin',metric:'median_price',seasonMetric:'unavailable',
   geometry:null,reviews:{},season:{},tractLayer:null,selected:null,
-  pinned:null,cityMedian:null,scale:null,monthRange:[0,11],loading:0
+  pinned:null,cityMedian:null,scale:null,monthRange:[0,11],loading:0,
+  whatif:null,whatifError:null
 };
 const numeric = v => typeof v === 'number' && Number.isFinite(v);
 const count = v => numeric(v) ? Math.round(v).toLocaleString() : '—';
@@ -128,7 +129,7 @@ function updatePanels(){
   $('comparisonNote').textContent=state.pinned
     ? 'Pinned: '+(state.geometry.features.find(f=>props(f).geoid===state.pinned)?.properties.tract_name||state.pinned)+'. Select another tract to compare.'
     : 'Optional: pin this tract, then click another tract on the map.';
-  drawPrices(p);drawSeason(season);drawTopics(rev);drawEconomics(p);
+  drawPrices(p);drawSeason(season);drawTopics(rev);drawEconomics(p);drawWhatif();
 }
 function horizontalBars(id,items){
   const target=d3.select('#'+id);target.selectAll('*').remove();
@@ -243,6 +244,66 @@ function drawEconomics(p){
     ? p.median_str_revenue_entire-p.ltr_annual_rent:null;
   $('rentGap').textContent=numeric(gap)?(gap<0?'−':'')+dollars(Math.abs(gap)):'—';
 }
+// The scenario table was produced offline using a listing + ACS LightGBM baseline.
+// Grid order: bedrooms (1–5) × guest capacity (2,4,6,8) × amenity mask (0–7).
+function whatifIndex(bedrooms,guests,pool,parking,workspace){
+  const guestIndex=[2,4,6,8].indexOf(guests);
+  if(bedrooms<1||bedrooms>5||guestIndex<0) return -1;
+  const mask=(pool?1:0)+(parking?2:0)+(workspace?4:0);
+  return (bedrooms-1)*32+guestIndex*8+mask;
+}
+function whatifControls(enabled){
+  ['whatifBedrooms','whatifGuests','whatifPool','whatifParking','whatifWorkspace']
+    .forEach(id=>$(id).disabled=!enabled);
+}
+function whatifSelection(){
+  return whatifIndex(Number($('whatifBedrooms').value),Number($('whatifGuests').value),
+    $('whatifPool').checked,$('whatifParking').checked,$('whatifWorkspace').checked);
+}
+function drawWhatif(){
+  const feature=current();
+  const scenarios=feature&&state.whatif?.scenarios?.[String(props(feature).geoid)];
+  const available=Array.isArray(scenarios)&&scenarios.length===160;
+  whatifControls(available);
+  $('whatifObserved').textContent=feature?dollars(props(feature).median_price):'—';
+  const chart=d3.select('#whatifDrivers').html('');
+  if(!available){
+    $('whatifPrice').textContent='—';$('whatifDelta').textContent='—';
+    const message=state.whatifError||'No model scenario data for this tract.';
+    $('whatifNote').textContent=message;
+    chart.append('p').attr('class','empty').text('Model drivers unavailable.');
+    return;
+  }
+  const index=whatifSelection();
+  const [price,drivers]=scenarios[index]||[null,[]];
+  // Reference is 2 bedrooms, 4 guests, with the three optional amenities off.
+  const reference=scenarios[whatifIndex(2,4,false,false,false)]?.[0];
+  $('whatifPrice').textContent=dollars(price);
+  const change=numeric(price)&&numeric(reference)&&reference>0?100*(price/reference-1):null;
+  $('whatifDelta').textContent=numeric(change)?`${change>=0?'+':'−'}${Math.abs(change).toFixed(1)}%`:'—';
+  $('whatifNote').textContent='A representative entire-home listing in this tract; other attributes remain fixed. The change is relative to a 2-bedroom, 4-guest scenario with the three optional amenities off.';
+  const data=(drivers||[]).map(([idx,pct])=>({name:state.whatif.features[idx]||'Other',value:pct}))
+    .filter(d=>numeric(d.value)).slice(0,4);
+  if(!data.length){chart.append('p').attr('class','empty').text('No model drivers available.');return;}
+  const w=490,h=35*data.length+10,barX=224,barWidth=158;
+  const max=Math.max(10,d3.max(data,d=>Math.abs(d.value))||10);
+  const sx=d3.scaleLinear().domain([-max,max]).range([barX,barX+barWidth]);
+  const middle=sx(0);
+  const svg=chart.append('svg').attr('viewBox',`0 0 ${w} ${h}`);
+  data.forEach((d,i)=>{
+    const y=7+i*35;
+    svg.append('text').attr('x',0).attr('y',y+13).attr('class','chart-label').text(d.name);
+    svg.append('rect').attr('x',barX).attr('y',y+2).attr('width',barWidth).attr('height',16)
+      .attr('fill','#f0f3ef').attr('rx',2);
+    svg.append('line').attr('x1',middle).attr('x2',middle).attr('y1',y).attr('y2',y+20)
+      .attr('stroke','#a4b4aa');
+    svg.append('rect').attr('x',Math.min(middle,sx(d.value))).attr('y',y+2)
+      .attr('width',Math.abs(sx(d.value)-middle)).attr('height',16).attr('rx',2)
+      .attr('fill',d.value>=0?'#4b9368':'#ae8576');
+    svg.append('text').attr('x',w-5).attr('y',y+15).attr('text-anchor','end')
+      .attr('class','chart-value').text((d.value>=0?'+':'')+d.value.toFixed(1)+'%');
+  });
+}
 async function fetchJSON(path){
   const response=await fetch(path);
   if(!response.ok)throw new Error(`${path}: HTTP ${response.status}`);
@@ -252,12 +313,18 @@ async function loadCity(city){
   const request=++state.loading;$('dataStatus').textContent='Loading '+cities[city].name+'…';
   clearError();
   try{
-    const [geo,reviews,season]=await Promise.all([
-      fetchJSON(`data/${city}.geojson`),fetchJSON(`data/${city}_reviews.json`),fetchJSON(`data/${city}_seasonality.json`)
+    const [geo,reviews,season,modelResult]=await Promise.all([
+      fetchJSON(`data/${city}.geojson`),fetchJSON(`data/${city}_reviews.json`),
+      fetchJSON(`data/${city}_seasonality.json`),
+      fetchJSON(`data/${city}_whatif.json`).then(data=>({data,error:null}))
+        .catch(e=>({data:null,error:'What-if scenarios could not load: '+e.message}))
     ]);
     if(request!==state.loading)return;
     if(!Array.isArray(geo.features)||!geo.features.length)throw new Error('Tract data is empty');
     state.city=city;state.geometry=geo;state.reviews=reviews;state.season=season;
+    state.whatif=modelResult.data;state.whatifError=modelResult.error;
+    $('whatifBedrooms').value='2';$('whatifGuests').value='4';
+    ['whatifPool','whatifParking','whatifWorkspace'].forEach(id=>$(id).checked=false);
     state.monthRange=[0,11];updateCityTotals();drawMap();
     $('dataStatus').textContent=cities[city].name+' · '+count(geo.features.length)+' tracts loaded';
   }catch(e){
@@ -278,6 +345,8 @@ function main(){
   $('seasonMetric').addEventListener('change',e=>{state.seasonMetric=e.target.value;if(current())drawSeason(seasonFor(current()));});
   $('topicSort').addEventListener('change',()=>{if(current())drawTopics(reviewFor(current()));});
   $('resetView').addEventListener('click',resetView);
+  ['whatifBedrooms','whatifGuests','whatifPool','whatifParking','whatifWorkspace']
+    .forEach(id=>$(id).addEventListener('change',drawWhatif));
   $('pinButton').addEventListener('click',()=>{
     const f=current();if(!f)return;
     state.pinned=state.pinned===props(f).geoid?null:props(f).geoid;updatePanels();

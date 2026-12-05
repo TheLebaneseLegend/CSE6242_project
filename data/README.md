@@ -13,3 +13,9 @@ Join key: `geoid` (11-digit census tract identifier, always a string).
 A zero `n_listings` in the GeoJSON represents no listings; a missing `median_price`, missing rent ratio, or missing review sentiment represents unavailable information, not a zero value.
 
 All chart variables are observational or derived directly from these fields. No final predicted-price, final SHAP, or final rating-risk model exports were supplied; those results are not embedded here.
+
+## Precomputed what-if model data
+
+`austin_whatif.json` and `nashville_whatif.json` store predictions and four largest feature contributions from the previously trained LightGBM baseline (listing characteristics + census-tract context). This baseline does not include the final BERTopic/DistilBERT review features and is **not the team's final price model**.
+
+Within each tract, the `scenarios` array has 160 rows in this order: bedroom 1–5, guest capacity [2,4,6,8], and 3-bit amenity mask (pool=1, free parking=2, workspace=4). Each row is `[predicted_price_usd, [[feature_index, approximate_percent_factor],...]]`. Missing tracts have no scenario rows. The underlying model was fit from real project listings; outputs are model estimates, not observed prices.
