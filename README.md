@@ -1,88 +1,53 @@
 # Team 88 — Short-Term Rental Explorer
 
-A simple interactive dashboard for comparing short-term rentals by census tract in **Austin, TX** and **Nashville, TN**. Built with Leaflet for the map, D3.js for the charts and color scales, and plain HTML/CSS/JavaScript.
+A small static D3/Leaflet dashboard showing short-term rental patterns for Austin and Nashville. The website is intentionally written in plain HTML, CSS, and JavaScript; no framework, compilation, API key, or backend is required.
 
 ## Run locally
 
-From the folder containing `index.html`:
+1. Keep `index.html`, `app.js`, `styles.css`, and the **entire `data/` folder** together.
+2. From this directory, run `python run_local.py` (or `python -m http.server 8000`).
+3. Open `http://localhost:8000` in a browser.
+4. Don't open `index.html` via `file://` because the browser may block reading separate JSON/GeoJSON files.
 
-```bash
-python run_local.py
-```
+Internet access is required for the D3 and Leaflet libraries and OpenStreetMap base tiles. If a campus or workplace network blocks the CDNs, the diagnostic page `check.html` can identify unavailable resources. The tract data itself does not require an external API.
 
-The script launches a local server and opens the dashboard in your browser. Alternatively, run `python -m http.server 8000` and visit `http://localhost:8000`. A local server is necessary because browsers often block `fetch()` calls to local data files when opening `index.html` directly. An internet connection is needed for D3, Leaflet and OpenStreetMap tiles; no API key is required.
+## GitHub Pages
 
-## Publish on GitHub Pages
+Upload the **contents of this folder** to the root of a repository. Under Settings > Pages, select "Deploy from a branch", `main`, and `/ (root)`. The published site URL will be `https://USERNAME.github.io/REPOSITORY/`. Keep the filenames and directory structure unchanged. The site uses only relative links.
 
-Upload the **contents** of this folder to the root of the GitHub repository. In **Settings → Pages**, select **Deploy from a branch**, `main`, and `/(root)`. Do not move the files out of `data/`. The entry point must be `index.html` at the root.
+## Source files
 
-## Project files
+- `index.html` — website layout.
+- `styles.css` — simple green-and-cream layout and muted street-map styling.
+- `app.js` — Leaflet map interactions, D3 chart drawing, city/tract/month selection, calculations.
+- `data/austin.geojson`, `data/nashville.geojson` — processed census tract polygons and observed listing/ACS metrics from the team pipelines.
+- `data/*_reviews.json` — team BERTopic/DistilBERT tract-level review summaries, exported earlier for the dashboard.
+- `data/*_seasonality.json` — processed monthly calendar unavailability and review counts.
+- `data/manifest.json` — dataset provenance and coverage figures.
+- `scripts/check_data.py` — checks source integrity and joins.
+- `check.html` — shows which local files loaded or failed.
+- `run_local.py` — launches a local development server.
 
-```text
-index.html                  Page layout
-styles.css                  Colors and layout
-app.js                      Leaflet map, D3 charts, interactions
-data/
-  austin.geojson            Austin tract boundaries + observed tract metrics
-  nashville.geojson         Nashville tract boundaries + observed tract metrics
-  austin_seasonality.json   Monthly calendar and review activity
-  nashville_seasonality.json
-  austin_reviews.json       BERTopic topics and sentiment, per tract
-  nashville_reviews.json
-  README.md                 Data notes
-scripts/check_data.py       Verify tract IDs and data relationships
-README.md                   These instructions
-README.txt                  Submission-friendly setup notes
-```
+## Available visualizations
 
-Run the data checker with:
+- Six map coloring metrics with missing data shaded gray.
+- Tract details, observed tract-price comparison and a pin-to-compare control.
+- Seasonal bar chart with month brushing. The brush updates **the seasonal summary only**: monthly pricing, topic, or rent exports were not supplied and should not be represented as month-specific.
+- BERTopic theme counts and negative classifications from DistilBERT.
+- Annual gross STR revenue versus ACS annual long-term rent. The displayed dollar difference is simply the difference between two source estimates, not net profit.
+- An intentionally **disabled** what-if section.
 
-```bash
-python scripts/check_data.py
-```
+## Interpretation / limitations
 
-## Using the dashboard
+- "Median tract price" means median **of tract-level medians**, not listing-weighted city price.
+- Estimated STR revenue is the tract median of review-based annual estimates for active entire-home listings; long-term rent is based on 12 × ACS tract median gross rent. The measures differ in population and should be treated as descriptive comparisons, not individual property profit estimates.
+- Calendar nights marked unavailable may include bookings, host blocks, or other restrictions. Do not interpret the share as confirmed occupancy.
+- Sentiment labels are model classifications; topic names are provisional and are not yet human-validated.
+- Missing tracts are never interpreted as $0 prices or 0% sentiment.
+- Final review-augmented price predictions, SHAP/scenario exports, rating-driver model, linked evidence sentences, and verified occupancy-sensitivity outputs were **not supplied**. No substitute values are generated. The what-if controls remain visibly inactive.
 
-1. Choose Austin or Nashville.
-2. Change **Color tracts by** to shade the map using a different metric.
-3. Click a tract to update the neighborhood details and four charts.
-4. Drag across the monthly bar chart to summarize a smaller period.
-5. Use **Reset view** to recenter the map.
+## Data validation
 
-### Available views
+Run `python scripts/check_data.py`. This confirms 471 Austin and 174 Nashville tracts, unique tract IDs, matching joined IDs, 12 months per tract, calendar arithmetic, and valid review share bounds.
 
-- **Nightly prices:** the tract's observed median price and the citywide median of tract medians (not a model prediction).
-- **Seasonal activity:** percentage of calendar nights marked unavailable and number of monthly reviews.
-- **Guest review themes:** sentence counts per BERTopic theme and negative classifications from DistilBERT. The theme names are provisional.
-- **STR vs long-term rent:** tract-level estimated annual STR revenue and 12 × monthly long-term rent; ratio and approximate gross break-even nights.
-- **What-if:** visible but disabled because final scenario predictions were not supplied.
-
-The planned final price model / SHAP comparisons, rating classifier, topic-linked example sentences and occupancy sensitivity model are **not included** because supporting outputs were not provided. No synthetic observations or substitute predictions are used.
-
-## Interpretation notes
-
-- The map displays **census tract aggregates**, not exact listing locations. Missing tract values are not zero and appear gray when mapping that metric.
-- The pricing comparison uses medians; the city figure is a median **across tract medians**, not a listing-weighted city median.
-- Calendar unavailability can include owner-blocked dates, so it is not a verified occupancy rate.
-- STR revenue and STR-to-rent ratios are estimates, not net profit or measures of causal housing impacts.
-- The gross break-even calculation is `annual long-term rent ÷ tract median nightly price`, without accounting for fees, cleaning, taxes or unit differences.
-- BERTopic and DistilBERT classifications are model outputs and have not been independently verified with human labels in this dashboard.
-
-Data sources: Inside Airbnb city extracts, 2024 ACS 5-year tables, and TIGER 2024 census tracts; derived data exported from the Team 88 processing pipeline and review-mining handoff.
-
-## Troubleshooting
-
-**The page has empty map/chart boxes:** Ensure that you start a local server. Opening `index.html` with `file://` will block JSON/GeoJSON requests in many browsers. See the command above. The website works on GitHub Pages with the original `data/` folder.
-
-**Map libraries unavailable:** Make sure you have internet access to the D3 and Leaflet CDNs. Open your browser's developer console (F12) and look for blocked CDN script requests. The map tiles also need internet access, but the tract and chart data are stored locally as JSON and GeoJSON.
-
-**One chart says no data:** Some census tracts legitimately lack one or more measures. The starting tract is chosen to have usable pricing, rent, seasonal and review data so the charts demonstrate the available analysis. Selecting other tracts may legitimately show unavailable observations.
-
-
-## Diagnosing an unstyled / blank dashboard
-
-If the dashboard looks like unformatted text or the map/chart boxes disappear, **`styles.css` has not loaded**. If it says **Data error**, a JSON/GeoJSON request has failed. These are file serving/deployment problems, not evidence the underlying datasets are empty.
-
-Run `python run_local.py` and then visit the `check.html` URL printed in your terminal. On GitHub Pages, open `https://USERNAME.github.io/REPOSITORY/check.html` to check every required file. All entries should read `OK`. Keep `index.html`, `styles.css`, `app.js`, and `check.html` in the same directory, with the six actual data files below `data/`. Do not upload only `index.html` or place the whole project inside a second subfolder.
-
-The dashboard uses remote Leaflet and D3 libraries plus OpenStreetMap background tiles; those still require an internet connection.
+For more details about methodology, see the team's proposal and progress report. The site is a descriptive prototype with linked analytical panels, not a deployed machine-learning inference service.

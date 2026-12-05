@@ -1,170 +1,137 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Team 88 short-term rental neighborhood explorer for Austin and Nashville.">
   <title>Team 88 | Short-Term Rental Explorer</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" onerror="this.onerror=null; this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'">
   <link rel="stylesheet" href="styles.css">
-  <!-- Pinned D3 and Leaflet versions, with alternate CDNs if one fails. -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-  <script>
-    if (!window.d3) document.write('<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"><' + '/script>');
-  </script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-  <script>
-    if (!window.L) document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><' + '/script>');
-  </script>
-  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <strong>Team 88 · STR Explorer</strong>
-      <span>CSE 6242 · Fall 2026</span>
-    </div>
-  </header>
+  <main class="page">
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">Team 88 · CSE 6242</p>
+        <h1>Short-Term Rental Explorer</h1>
+        <p class="subtitle">Explore pricing, reviews, seasonal activity, and rental economics by census tract.</p>
+      </div>
+      <div class="controls">
+        <label>City
+          <select id="citySelect"><option value="austin">Austin, TX</option><option value="nashville">Nashville, TN</option></select>
+        </label>
+        <label>Shade map by
+          <select id="metricSelect">
+            <option value="median_price">Median nightly price</option>
+            <option value="n_listings">Listing count</option>
+            <option value="listings_per_1k_units">Listings per 1,000 homes</option>
+            <option value="str_to_ltr_ratio">STR / long-term rent</option>
+            <option value="median_occupied_nights">Estimated occupied nights</option>
+            <option value="negative_share">Negative-labeled reviews</option>
+          </select>
+        </label>
+      </div>
+    </header>
 
-  <main class="container">
-    <div class="intro">
-      <h1>Short-Term Rental Explorer</h1>
-      <p>Explore Airbnb prices, guest experiences, seasonal patterns, and rental economics by census tract.</p>
-    </div>
-
-    <div class="filters">
-      <label for="citySelect">City
-        <select id="citySelect">
-          <option value="austin">Austin, TX</option>
-          <option value="nashville">Nashville, TN</option>
-        </select>
-      </label>
-      <label for="metricSelect">Color tracts by
-        <select id="metricSelect">
-          <option value="median_price">Median nightly price</option>
-          <option value="n_listings">Listing count</option>
-          <option value="listings_per_1k_units">Listings per 1,000 homes</option>
-          <option value="str_to_ltr_ratio">STR / long-term rent ratio</option>
-          <option value="median_occupied_nights">Estimated occupied nights</option>
-          <option value="negative_share">Negative review sentiment</option>
-        </select>
-      </label>
-      <span id="dataStatus" class="status" role="status">Loading data…</span>
-    </div>
-
+    <p class="error" id="errorMessage" hidden></p>
     <div class="summary" aria-label="City summary">
-      <div><span>City</span><strong id="cityName">—</strong></div>
+      <div><span>Census tracts</span><strong id="cityTracts">—</strong></div>
       <div><span>Listings</span><strong id="cityListings">—</strong></div>
       <div><span>Median tract price</span><strong id="cityPrice">—</strong></div>
-      <div><span>Tracts with reviews</span><strong id="cityCoverage">—</strong></div>
+      <div><span>Median STR/rent ratio</span><strong id="cityRatio">—</strong></div>
     </div>
 
     <div class="map-layout">
-      <section class="card map-card">
-        <div class="card-heading">
-          <h2>Neighborhood map</h2>
-          <button type="button" id="resetMap" class="small-button">Reset view</button>
+      <section class="card map-card" aria-label="Interactive census tract map">
+        <div class="card-head">
+          <div><h2>Neighborhood map</h2><p>Click a tract to update the charts below.</p></div>
+          <button id="resetView" class="small-button" type="button">Reset view</button>
         </div>
-        <p class="hint">Click a census tract to update the charts below.</p>
-        <div id="map" aria-label="Interactive map of census tracts"></div>
-        <div class="legend">
-          <span id="legendTitle">Median nightly price</span>
-          <div id="legendColors" class="legend-colors" aria-hidden="true"></div>
-          <div class="legend-labels"><span id="legendLow">Low</span><span id="legendHigh">High</span></div>
-          <small>Gray = no data</small>
+        <div id="map" role="region" aria-label="Map showing short-term rental metrics by census tract"></div>
+        <div class="map-legend">
+          <span id="legendLabel">Median nightly price</span>
+          <div class="swatches" id="legendSwatches"></div>
+          <span class="legend-range"><span id="legendLow">—</span><span id="legendHigh">—</span></span>
+          <small><i class="missing-swatch"></i> No data</small>
         </div>
       </section>
 
-      <section class="card details-card" aria-live="polite">
-        <h2 id="tractName">Census tract details</h2>
-        <p id="tractSubtitle" class="hint">Choose a tract on the map.</p>
-        <div class="detail-grid">
-          <div><span>Median nightly price</span><strong id="tractPrice">—</strong></div>
+      <section class="card tract-card" aria-label="Selected neighborhood details">
+        <div class="card-head"><div><h2 id="tractName">Select a tract</h2><p id="tractId">Census tract details</p></div></div>
+        <div class="fact-grid">
           <div><span>Listings</span><strong id="tractListings">—</strong></div>
+          <div><span>Active listings</span><strong id="tractActive">—</strong></div>
+          <div><span>Median nightly price</span><strong id="tractPrice">—</strong></div>
           <div><span>Estimated occupied nights</span><strong id="tractNights">—</strong></div>
-          <div><span>Mean guest rating</span><strong id="tractRating">—</strong></div>
+          <div><span>Mean listing rating</span><strong id="tractRating">—</strong></div>
+          <div><span>Listing density / 1,000 homes</span><strong id="tractDensity">—</strong></div>
+          <div><span>Median household income</span><strong id="tractIncome">—</strong></div>
+          <div><span>Monthly median rent</span><strong id="tractMonthlyRent">—</strong></div>
         </div>
-        <h3>Neighborhood context</h3>
-        <div class="detail-rows">
-          <div><span>Median household income</span><b id="tractIncome">—</b></div>
-          <div><span>Median monthly rent</span><b id="tractRent">—</b></div>
-          <div><span>Listings / 1,000 homes</span><b id="tractDensity">—</b></div>
-          <div><span>Negative review sentiment</span><b id="tractNegative">—</b></div>
-        </div>
+        <button id="pinButton" class="small-button pin-button" type="button" disabled>Pin tract for price comparison</button>
+        <p class="small muted" id="comparisonNote">Choose a census tract on the map.</p>
       </section>
     </div>
 
-    <div class="charts-layout">
+    <div class="chart-grid">
       <section class="card">
-        <h2>Nightly prices</h2>
-        <p class="hint">Compare the selected tract's observed median nightly price with the city's median of tract medians.</p>
-        <div id="priceChart" class="chart"></div>
+        <div class="card-head"><div><h2>Nightly prices</h2><p>Observed tract median compared with the city and a pinned tract.</p></div></div>
+        <div id="priceChart" class="chart" role="img" aria-label="Observed median nightly price comparisons"></div>
+        <p id="priceNote" class="small muted"></p>
       </section>
 
       <section class="card">
-        <h2>Seasonal activity</h2>
-        <p class="hint">Share of calendar nights marked unavailable by month. Drag across the chart to select months.</p>
-        <div id="seasonChart" class="chart season-chart"></div>
-        <p id="seasonSummary" class="chart-note">Select a tract to see monthly activity.</p>
-        <p class="footnote">Unavailable nights may be booked or blocked by hosts; they are not confirmed occupancy.</p>
-      </section>
-
-      <section class="card">
-        <div class="card-heading review-heading">
-          <h2>Guest review themes</h2>
-          <label class="compact-label" for="topicSort">Sort by
-            <select id="topicSort">
-              <option value="common">Most common</option>
-              <option value="complaints">Negative mentions</option>
-            </select>
+        <div class="card-head">
+          <div><h2>Seasonal activity</h2><p>Calendar unavailability is not necessarily a booking.</p></div>
+          <label class="inline-label">Show
+            <select id="seasonMetric"><option value="unavailable">Unavailable nights (%)</option><option value="reviews">Review counts</option></select>
           </label>
         </div>
-        <p class="hint">BERTopic themes and DistilBERT sentiment classifications from the team's review analysis.</p>
-        <p class="sentiment-summary"><span>Negative sentence share</span><strong id="negativeShare">—</strong></p>
-        <p id="reviewCoverage" class="footnote">—</p>
-        <div id="topicChart" class="chart"></div>
-        <p class="footnote">Green = all sentences in a theme; brown = negatively classified sentences. Topic labels are provisional.</p>
+        <div id="seasonChart" class="chart" role="img" aria-label="Monthly rental calendar activity"></div>
+        <p class="small muted" id="seasonNote">Drag across months to select a period.</p>
       </section>
 
       <section class="card">
-        <h2>Short-term vs. long-term rental</h2>
-        <p class="hint">Estimated annual STR revenue compared with ACS-based annual long-term rent.</p>
-        <div id="rentChart" class="chart"></div>
-        <div class="stat-row">
-          <div><span>STR / long-term ratio</span><strong id="rentRatio">—</strong></div>
-          <div><span>Gross break-even nights</span><strong id="breakEven">—</strong></div>
+        <div class="card-head"><div><h2>Guest reviews</h2><p>BERTopic themes and DistilBERT sentiment classifications.</p></div>
+          <label class="inline-label">Rank by
+            <select id="topicSort"><option value="negative">Negative-labeled mentions</option><option value="sentences">Total mentions</option></select>
+          </label>
         </div>
-        <p class="footnote">Revenue and occupancy are estimates. Break-even nights use observed tract median nightly price and exclude expenses, fees, and taxes.</p>
+        <div class="review-stats"><span>Negative-labeled share: <strong id="negativeShare">—</strong></span><span id="reviewCoverage">—</span></div>
+        <div id="topicChart" class="chart" role="img" aria-label="Review topics by frequency or negative mentions"></div>
+        <p class="small muted">Topic labels are provisional. Counts represent model-classified sentence segments, not independent guest complaints.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><div><h2>Short-term vs. long-term rent</h2><p>Estimated gross annual STR revenue versus ACS-based annual rent.</p></div></div>
+        <div id="rentChart" class="chart" role="img" aria-label="Estimated rental income comparison"></div>
+        <div class="mini-results">
+          <div><span>STR / rent ratio</span><strong id="rentRatio">—</strong></div>
+          <div><span>Estimated annual difference</span><strong id="rentGap">—</strong></div>
+        </div>
+        <p class="small muted">STR revenue is review-based and applies to active entire homes. These figures are gross estimates, not investment profit or a causal housing effect.</p>
       </section>
     </div>
 
-    <section class="card whatif disabled-section" aria-disabled="true">
-      <div class="card-heading">
-        <h2>What-if price calculator</h2>
-        <span class="not-available">Not available yet</span>
+    <section class="card whatif disabled-card" aria-label="What-if analysis not available">
+      <div class="card-head"><div><h2>What-if pricing</h2><p>Planned model-based listing adjustments</p></div><span class="muted-tag">Not available</span></div>
+      <div class="whatif-fields" aria-disabled="true">
+        <label>Bedrooms <input type="range" disabled min="0" max="5" value="2"></label>
+        <label>Guest capacity <input type="range" disabled min="1" max="10" value="4"></label>
+        <label><input type="checkbox" disabled> Free parking</label>
+        <label><input type="checkbox" disabled> Pool</label>
       </div>
-      <p class="hint">The proposed calculator will estimate how a listing's price changes with bedrooms, guests, and amenities. Final scenario predictions from the pricing model are not available in the supplied files.</p>
-      <div class="whatif-content">
-        <fieldset class="whatif-controls" disabled>
-          <label>Bedrooms<select><option>Choose bedrooms</option></select></label>
-          <label>Guests<select><option>Choose guests</option></select></label>
-          <div class="amenities">
-            <label><input type="checkbox"> Pool</label>
-            <label><input type="checkbox"> Parking</label>
-            <label><input type="checkbox"> Workspace</label>
-          </div>
-        </fieldset>
-        <div class="whatif-result">
-          <span>Predicted nightly price</span>
-          <strong>Not available</strong>
-          <small>Requires final model predictions for supported scenarios.</small>
-        </div>
-      </div>
+      <p class="small muted">Requires the final trained price model's scenario predictions and explanations. No synthetic predictions are displayed.</p>
     </section>
 
-    <p class="data-note">Data: Inside Airbnb, 2024 ACS, and TIGER tract boundaries. Price and rental statistics are tract aggregates; review sentiments are model classifications. Missing observations are shown as unavailable rather than zero.</p>
+    <footer><span>Team 88 · Nashville & Austin</span><span id="dataStatus">Loading data…</span><span>Sources: Inside Airbnb, ACS 2024, TIGER 2024</span></footer>
   </main>
 
-  <footer class="footer"><div class="container">Team 88 · Short-Term Rental Pricing &amp; Guest Experience Explorer</div></footer>
-  <div id="errorMessage" role="alert" hidden></div>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script>if (!window.d3) document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js">' + '</scr' + 'ipt>');</script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>if (!window.L) document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js">' + '</scr' + 'ipt>');</script>
+  <script src="app.js"></script>
 </body>
 </html>

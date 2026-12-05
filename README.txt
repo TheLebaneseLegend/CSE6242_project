@@ -1,9 +1,8 @@
 DESCRIPTION
-Team 88 Short-Term Rental Explorer. Interactive D3/Leaflet census tract dashboard for Austin and Nashville, using separate GeoJSON/JSON project data. The what-if panel is intentionally disabled because final model scenario predictions were not provided.
+Team 88 short-term rental neighborhood explorer. It visualizes Austin and Nashville census tract data, observed prices, seasonal unavailability, BERTopic/DistilBERT review summaries, and STR versus long-term-rent estimates using Leaflet and D3.
 
 INSTALLATION
-Python 3 standard library only for local serving. Internet connection required for D3, Leaflet and map tiles. Extract the ZIP completely, preserving the data folder.
+Python 3 is needed only to serve the static files locally. No Python packages are required. Use a modern browser with internet access for D3/Leaflet and the OpenStreetMap basemap. Preserve the separate data/ directory.
 
 EXECUTION
-From the extracted folder, run: python run_local.py
-Open the printed local URL. Use /check.html if any files fail to load. For GitHub Pages, publish the contents of this folder at repository root.
+From the project folder, run `python run_local.py` (or `python -m http.server 8000`) and browse to http://localhost:8000/. Use check.html to diagnose missing resources. GitHub Pages can host the same root files without modification.

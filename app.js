@@ -1,401 +1,287 @@
-/* Team 88: Leaflet map and D3 charts. All datasets are loaded from data/. */
+/* Team 88 | D3 charts and Leaflet census tract map. Data stays in data/. */
 'use strict';
 
 const $ = id => document.getElementById(id);
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const palette = ['#edf4ec','#d6e8da','#a9d1b5','#72b18c','#397a57'];
 const cities = {
-  austin: { name: 'Austin', center: [30.28, -97.75], zoom: 11 },
-  nashville: { name: 'Nashville', center: [36.16, -86.78], zoom: 11 }
+  austin: { name:'Austin', center:[30.28,-97.75], zoom:10.5 },
+  nashville: { name:'Nashville', center:[36.16,-86.78], zoom:10.5 }
 };
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const colors = ['#edf5ed', '#cce4d4', '#97c7ab', '#62a987', '#2e7959'];
 const metrics = {
-  median_price: ['Median nightly price', 'money'],
-  n_listings: ['Listing count', 'count'],
-  listings_per_1k_units: ['Listings per 1,000 homes', 'decimal'],
-  str_to_ltr_ratio: ['STR / long-term rent ratio', 'ratio'],
-  median_occupied_nights: ['Estimated occupied nights', 'count'],
-  negative_share: ['Negative review sentiment', 'percent']
-};
-const state = {
-  city: 'austin', metric: 'median_price',
-  geography: null, calendar: {}, reviews: {},
-  tractLayer: null, selectedLayer: null, scale: null,
-  monthRange: [0, 11], cityMedianPrice: null
+  median_price: ['Median nightly price','money'],
+  n_listings: ['Listing count','count'],
+  listings_per_1k_units: ['Listings per 1,000 homes','decimal'],
+  str_to_ltr_ratio: ['STR / long-term rent','ratio'],
+  median_occupied_nights: ['Estimated occupied nights','count'],
+  negative_share: ['Negative-labeled reviews','percent']
 };
 let map;
+const state = {
+  city:'austin',metric:'median_price',seasonMetric:'unavailable',
+  geometry:null,reviews:{},season:{},tractLayer:null,selected:null,
+  pinned:null,cityMedian:null,scale:null,monthRange:[0,11],loading:0
+};
+const numeric = v => typeof v === 'number' && Number.isFinite(v);
+const count = v => numeric(v) ? Math.round(v).toLocaleString() : '—';
+const dollars = v => numeric(v) ? '$'+Math.round(v).toLocaleString() : '—';
+const decimal = v => numeric(v) ? v.toFixed(1) : '—';
+const percentage = v => numeric(v) ? (v*100).toFixed(1)+'%' : '—';
+const ratio = v => numeric(v) ? v.toFixed(2)+'×' : '—';
+const format = (v,kind) => kind==='money' ? dollars(v) : kind==='ratio' ? ratio(v) : kind==='percent' ? percentage(v) : kind==='decimal' ? decimal(v) : count(v);
+const median = arr => {
+  const a=arr.filter(numeric).sort((a,b)=>a-b); const n=a.length;
+  return n ? (n%2 ? a[(n-1)/2] : (a[n/2-1]+a[n/2])/2) : null;
+};
+const props = feature => feature.properties;
+const reviewFor = feature => state.reviews[String(props(feature).geoid)] || {};
+const seasonFor = feature => state.season[String(props(feature).geoid)]?.monthly || [];
+const valueFor = feature => state.metric === 'negative_share'
+  ? (reviewFor(feature).n_sentences>0 ? reviewFor(feature).negative_share : null)
+  : props(feature)[state.metric];
+const current = () => state.selected?.feature || null;
 
-function showError(message) {
-  const box = $('errorMessage');
-  box.textContent = message;
-  box.hidden = false;
+function error(message) {
+  $('errorMessage').hidden=false; $('errorMessage').textContent=message;
   console.error(message);
 }
-
-function clearError() {
-  $('errorMessage').hidden = true;
-}
-
-const isNumber = x => typeof x === 'number' && Number.isFinite(x);
-const number = x => isNumber(x) ? Math.round(x).toLocaleString() : 'Not available';
-const money = x => isNumber(x) ? '$' + Math.round(x).toLocaleString() : 'Not available';
-const decimal = x => isNumber(x) ? x.toFixed(1) : 'Not available';
-const percent = x => isNumber(x) ? (x * 100).toFixed(1) + '%' : 'Not available';
-const ratio = x => isNumber(x) ? x.toFixed(2) + '×' : 'Not available';
-
-function formatted(value, type) {
-  if (type === 'money') return money(value);
-  if (type === 'decimal') return decimal(value);
-  if (type === 'percent') return percent(value);
-  if (type === 'ratio') return ratio(value);
-  return number(value);
-}
-
-function currentTract() {
-  if (!state.selectedLayer) return null;
-  const props = state.selectedLayer.feature.properties;
-  return {
-    props,
-    calendar: state.calendar[props.geoid]?.monthly || [],
-    review: state.reviews[props.geoid] || {}
-  };
-}
-
-function mapValue(feature) {
-  const props = feature.properties;
-  return state.metric === 'negative_share'
-    ? state.reviews[props.geoid]?.negative_share
-    : props[state.metric];
-}
-
+function clearError(){ $('errorMessage').hidden=true; }
 function initMap() {
-  map = L.map('map', { scrollWheelZoom: false, zoomSnap: 0.5, preferCanvas: true });
+  map = L.map('map',{scrollWheelZoom:false,preferCanvas:true,zoomSnap:0.5});
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© OpenStreetMap contributors', maxZoom: 18
+    attribution:'© OpenStreetMap contributors',maxZoom:18
   }).addTo(map);
 }
-
-function resetView() {
-  const city = cities[state.city];
-  map.setView(city.center, city.zoom);
+function resetView(){const c=cities[state.city];map.setView(c.center,c.zoom);}
+function shapeStyle(layer){
+  const v=valueFor(layer.feature); const chosen=layer===state.selected;
+  return {fillColor:numeric(v)?state.scale(v):'#e2e7e2',fillOpacity:.88,
+    color:chosen?'#20563d':'#f6f9f5',weight:chosen?2.5:.45};
 }
-
-function tractStyle(layer) {
-  const value = mapValue(layer.feature);
-  const selected = layer === state.selectedLayer;
-  return {
-    fillColor: isNumber(value) ? state.scale(value) : '#e3e7e3',
-    fillOpacity: 0.86,
-    color: selected ? '#1c5a3e' : '#f8faf7',
-    weight: selected ? 2.4 : 0.5
-  };
-}
-
-function refreshMapColors() {
-  const values = state.geography.features.map(mapValue).filter(isNumber).sort(d3.ascending);
-  const low = d3.quantile(values, 0.05) ?? 0;
-  const p95 = d3.quantile(values, 0.95) ?? 1;
-  const high = p95 <= low ? low + 1 : p95;
-  state.scale = d3.scaleQuantize().domain([low, high]).range(colors);
-
-  const [label, type] = metrics[state.metric];
-  $('legendTitle').textContent = label;
-  $('legendLow').textContent = formatted(low, type);
-  $('legendHigh').textContent = '≥ ' + formatted(high, type);
-  d3.select('#legendColors').selectAll('i').data(colors).join('i')
-    .style('background-color', color => color);
-
-  state.tractLayer.eachLayer(layer => {
-    layer.setStyle(tractStyle(layer));
-    const text = `${layer.feature.properties.tract_name}<br>${label}: <b>${formatted(mapValue(layer.feature), type)}</b>`;
-    layer.setTooltipContent(text);
+function colorMap(){
+  const values=state.geometry.features.map(valueFor).filter(numeric).sort((a,b)=>a-b);
+  const lo=d3.quantile(values,.05)??0; const upper=d3.quantile(values,.95)??1;
+  const hi=upper>lo?upper:lo+1;
+  state.scale=d3.scaleQuantize().domain([lo,hi]).range(palette);
+  const [label,kind]=metrics[state.metric];
+  $('legendLabel').textContent=label;$('legendLow').textContent=format(lo,kind);
+  $('legendHigh').textContent='≥ '+format(hi,kind);
+  d3.select('#legendSwatches').selectAll('i').data(palette).join('i')
+    .style('background-color',d=>d);
+  state.tractLayer.eachLayer(layer=>{
+    layer.setStyle(shapeStyle(layer));
+    const p=props(layer.feature);
+    layer.setTooltipContent(`${p.tract_name}<br>${label}: <b>${format(valueFor(layer.feature),kind)}</b>`);
   });
-  state.selectedLayer?.bringToFront();
+  state.selected?.bringToFront();
 }
-
-function selectTract(layer) {
-  const previous = state.selectedLayer;
-  state.selectedLayer = layer;
-  if (previous && previous !== layer) previous.setStyle(tractStyle(previous));
-  layer.setStyle(tractStyle(layer));
-  layer.bringToFront();
-  state.monthRange = [0, 11];
-  updateTractPanels();
+function selectTract(layer){
+  const before=state.selected;state.selected=layer;
+  if(before && before!==layer) before.setStyle(shapeStyle(before));
+  layer.setStyle(shapeStyle(layer));layer.bringToFront();
+  state.monthRange=[0,11];updatePanels();
 }
-
-function drawMap() {
-  if (state.tractLayer) map.removeLayer(state.tractLayer);
-  state.selectedLayer = null;
-
-  state.tractLayer = L.geoJSON(state.geography, {
-    style: { color: '#f8faf7', weight: 0.5, fillOpacity: 0.86 },
-    onEachFeature: (_, layer) => {
-      layer.bindTooltip(layer.feature.properties.tract_name, { sticky: true });
-      layer.on('click', () => selectTract(layer));
-      layer.on('mouseover', () => {
-        if (layer !== state.selectedLayer) layer.setStyle({ weight: 1.6, color: '#3a795b' });
-      });
-      layer.on('mouseout', () => layer.setStyle(tractStyle(layer)));
+function drawMap(){
+  if(state.tractLayer) map.removeLayer(state.tractLayer);
+  state.selected=null;state.pinned=null;
+  state.tractLayer=L.geoJSON(state.geometry,{
+    style:()=>({fillColor:'#d4e4d7',color:'#f6f9f5',weight:.45,fillOpacity:.88}),
+    onEachFeature:(feature,layer)=>{
+      layer.bindTooltip(props(feature).tract_name,{sticky:true});
+      layer.on('click',()=>selectTract(layer));
+      layer.on('mouseover',()=>{if(layer!==state.selected)layer.setStyle({color:'#326a4a',weight:1.5});});
+      layer.on('mouseout',()=>layer.setStyle(shapeStyle(layer)));
     }
   }).addTo(map);
-
-  refreshMapColors();
-  resetView();
-  // Choose a well-populated tract with both review and rent data for the first view.
-  // All other tracts remain selectable, including those with missing fields.
-  const candidates = state.tractLayer.getLayers().filter(layer => {
-    const p = layer.feature.properties;
-    const months = state.calendar[p.geoid]?.monthly || [];
-    return p.n_listings >= 10 && isNumber(p.median_price) &&
-      isNumber(p.ltr_annual_rent) && isNumber(p.median_str_revenue_entire) &&
-      state.reviews[p.geoid]?.n_sentences > 0 &&
-      months.some(month => month.total > 0);
+  colorMap();resetView();
+  // Choose a tract with enough observed metrics for the first view.
+  const candidates=state.tractLayer.getLayers().filter(l=>{
+    const p=props(l.feature);
+    return p.n_listings>=15 && numeric(p.median_price) &&
+      numeric(p.median_str_revenue_entire) && numeric(p.ltr_annual_rent) &&
+      reviewFor(l.feature).n_sentences>0 && seasonFor(l.feature).some(m=>m.total>0);
   });
-  candidates.sort((a, b) =>
-    Math.abs(a.feature.properties.n_listings - 80) -
-    Math.abs(b.feature.properties.n_listings - 80));
-  const first = candidates[0] || state.tractLayer.getLayers().find(
-    layer => layer.feature.properties.n_listings > 0);
-  if (first) selectTract(first);
-  setTimeout(() => map.invalidateSize(), 70);
+  candidates.sort((a,b)=>Math.abs(props(a.feature).n_listings-55)-Math.abs(props(b.feature).n_listings-55));
+  const first=candidates[0] || state.tractLayer.getLayers().find(l=>props(l.feature).n_listings>0);
+  if(first) selectTract(first);
+  setTimeout(()=>map.invalidateSize(),120);
 }
-
-function updateCitySummary() {
-  const tracts = state.geography.features;
-  const prices = tracts.map(f => f.properties.median_price).filter(isNumber);
-  state.cityMedianPrice = d3.median(prices);
-  const withReviews = Object.values(state.reviews).filter(r => r.n_sentences > 0).length;
-  $('cityName').textContent = cities[state.city].name;
-  $('cityListings').textContent = number(d3.sum(tracts, f => f.properties.n_listings || 0));
-  $('cityPrice').textContent = money(state.cityMedianPrice);
-  $('cityCoverage').textContent = `${withReviews} / ${tracts.length}`;
-  $('dataStatus').textContent = `${tracts.length} census tracts loaded`;
+function updateCityTotals(){
+  const all=state.geometry.features.map(props);
+  state.cityMedian=median(all.map(p=>p.median_price));
+  $('cityTracts').textContent=count(all.length);
+  $('cityListings').textContent=count(d3.sum(all,p=>p.n_listings||0));
+  $('cityPrice').textContent=dollars(state.cityMedian);
+  $('cityRatio').textContent=ratio(median(all.map(p=>p.str_to_ltr_ratio)));
 }
-
-function updateTractPanels() {
-  const data = currentTract();
-  if (!data) return;
-  const { props: p, calendar, review } = data;
-  $('tractName').textContent = p.tract_name;
-  $('tractSubtitle').textContent = `${cities[state.city].name} · Census tract ${p.geoid}`;
-  $('tractPrice').textContent = money(p.median_price);
-  $('tractListings').textContent = number(p.n_listings);
-  $('tractNights').textContent = number(p.median_occupied_nights);
-  $('tractRating').textContent = isNumber(p.mean_rating) ? p.mean_rating.toFixed(2) + ' / 5' : 'Not available';
-  $('tractIncome').textContent = money(p.median_hh_income);
-  $('tractRent').textContent = money(p.median_gross_rent);
-  $('tractDensity').textContent = decimal(p.listings_per_1k_units);
-  $('tractNegative').textContent = percent(review.negative_share);
-
-  drawBars('priceChart', [
-    { label: 'Selected tract', value: p.median_price, color: '#2d7958' },
-    { label: 'City median of tracts', value: state.cityMedianPrice, color: '#a4cbb1' }
-  ]);
-  drawSeason(calendar);
-  drawReviews(review);
-  drawBars('rentChart', [
-    { label: 'Estimated annual STR revenue', value: p.median_str_revenue_entire, color: '#2d7958' },
-    { label: 'Annual long-term rent', value: p.ltr_annual_rent, color: '#a4cbb1' }
-  ]);
-  $('rentRatio').textContent = ratio(p.str_to_ltr_ratio);
-  const nights = isNumber(p.ltr_annual_rent) && isNumber(p.median_price) && p.median_price > 0
-    ? Math.ceil(p.ltr_annual_rent / p.median_price) : null;
-  $('breakEven').textContent = !isNumber(nights) ? 'Not available' : nights > 365 ? '>365' : number(nights);
+function updatePanels(){
+  const feature=current();if(!feature)return;
+  const p=props(feature),rev=reviewFor(feature),season=seasonFor(feature);
+  $('tractName').textContent=p.tract_name;$('tractId').textContent='Census tract '+p.geoid;
+  const details={tractListings:count(p.n_listings),tractActive:count(p.n_active),tractPrice:dollars(p.median_price),
+    tractNights:count(p.median_occupied_nights),tractRating:numeric(p.mean_rating)?p.mean_rating.toFixed(2)+' / 5':'—',
+    tractDensity:decimal(p.listings_per_1k_units),tractIncome:dollars(p.median_hh_income),
+    tractMonthlyRent:dollars(p.median_gross_rent)};
+  for(const [id,value] of Object.entries(details)) $(id).textContent=value;
+  $('pinButton').disabled=!numeric(p.median_price);
+  $('pinButton').textContent=state.pinned===p.geoid?'Unpin comparison tract':'Pin tract for comparison';
+  $('comparisonNote').textContent=state.pinned
+    ? 'Pinned: '+(state.geometry.features.find(f=>props(f).geoid===state.pinned)?.properties.tract_name||state.pinned)+'. Select another tract to compare.'
+    : 'Optional: pin this tract, then click another tract on the map.';
+  drawPrices(p);drawSeason(season);drawTopics(rev);drawEconomics(p);
 }
-
-// Reusable horizontal bar chart for observed prices and estimated rent figures.
-function drawBars(target, rows) {
-  const root = d3.select('#' + target).html('');
-  const validRows = rows.filter(row => isNumber(row.value));
-  if (!validRows.length) {
-    root.append('p').attr('class', 'empty-chart').text('No data available for this tract.');
-    return;
-  }
-  const width = 500, margin = 8, barWidth = width - 2 * margin;
-  const rowHeight = 66, height = rows.length * rowHeight + 4;
-  const maxValue = d3.max(validRows, row => row.value);
-  const scale = d3.scaleLinear().domain([0, maxValue || 1]).range([0, barWidth]);
-  const svg = root.append('svg').attr('viewBox', `0 0 ${width} ${height}`)
-    .attr('role', 'img').attr('aria-label', 'Horizontal bar chart');
-  rows.forEach((row, index) => {
-    const y = index * rowHeight + 6;
-    svg.append('text').attr('x', margin).attr('y', y + 13)
-      .attr('class', 'chart-label').text(row.label);
-    svg.append('text').attr('x', width - margin).attr('y', y + 13)
-      .attr('class', 'chart-value').attr('text-anchor', 'end')
-      .text(money(row.value));
-    svg.append('rect').attr('x', margin).attr('y', y + 26)
-      .attr('width', barWidth).attr('height', 20).attr('rx', 3)
-      .attr('fill', '#eaf1eb');
-    if (isNumber(row.value)) {
-      svg.append('rect').attr('x', margin).attr('y', y + 26)
-        .attr('width', Math.max(0, scale(row.value))).attr('height', 20)
-        .attr('rx', 3).attr('fill', row.color);
-    }
+function horizontalBars(id,items){
+  const target=d3.select('#'+id);target.selectAll('*').remove();
+  const valid=items.filter(d=>numeric(d.value));
+  if(!valid.length){target.append('p').attr('class','empty').text('No data available for this tract.');return;}
+  const w=520,row=58,h=items.length*row+4,scale=d3.scaleLinear()
+    .domain([0,d3.max(valid,d=>d.value)||1]).range([0,w-20]);
+  const svg=target.append('svg').attr('viewBox',`0 0 ${w} ${h}`);
+  items.forEach((d,i)=>{
+    const y=i*row+5;
+    svg.append('text').attr('x',8).attr('y',y+12).attr('class','chart-label').text(d.label);
+    svg.append('text').attr('x',w-8).attr('y',y+12).attr('text-anchor','end')
+      .attr('class','chart-value').text(d.kind==='ratio'?ratio(d.value):dollars(d.value));
+    svg.append('rect').attr('x',8).attr('y',y+22).attr('width',w-16).attr('height',16)
+      .attr('rx',3).attr('fill','#eef3ed');
+    if(numeric(d.value))svg.append('rect').attr('x',8).attr('y',y+22)
+      .attr('width',scale(Math.max(0,d.value))).attr('height',16).attr('rx',3)
+      .attr('fill',d.color||'#4e936b');
   });
 }
-
-// A simple D3 brush selects months and updates the calendar summary only.
-function drawSeason(calendar) {
-  const root = d3.select('#seasonChart').html('');
-  if (!calendar.length || !calendar.some(m => m.total > 0)) {
-    root.append('p').attr('class', 'footnote').text('No calendar data for this tract.');
-    $('seasonSummary').textContent = 'No seasonal data available.';
-    return;
+function drawPrices(p){
+  const pin=state.geometry.features.find(f=>props(f).geoid===state.pinned);
+  const rows=[{label:'Selected tract',value:p.median_price,color:'#397a57'},
+    {label:'City median of tract medians',value:state.cityMedian,color:'#a2c4ac'}];
+  if(pin && props(pin).geoid!==p.geoid)rows.push({label:'Pinned '+props(pin).tract_name,value:props(pin).median_price,color:'#8b9f8f'});
+  horizontalBars('priceChart',rows);
+  const delta=numeric(p.median_price)&&numeric(state.cityMedian)&&state.cityMedian>0
+    ? 100*(p.median_price/state.cityMedian-1):null;
+  $('priceNote').textContent=numeric(delta)
+    ? `Selected tract's observed median is ${Math.abs(delta).toFixed(1)}% ${delta>=0?'above':'below'} the city median of tract medians.`
+    : 'Observed median price is not available for this tract.';
+}
+function drawSeason(monthly){
+  const target=d3.select('#seasonChart').html('');
+  if(!monthly.some(m=>m.total>0)){
+    target.append('p').attr('class','empty').text('No monthly calendar data for this tract.');
+    $('seasonNote').textContent='No monthly data available.';return;
   }
-  const width = 500, height = 215;
-  const left = 36, right = 10, top = 12, bottom = 35;
-  const base = height - bottom;
-  const data = months.map((name, i) => ({
-    month: i,
-    value: calendar[i]?.total > 0 ? 100 * calendar[i].unavailable / calendar[i].total : null
-  }));
-  const x = d3.scaleBand().domain(d3.range(12)).range([left, width - right]).padding(0.24);
-  const y = d3.scaleLinear().domain([0, 100]).range([base, top]);
-  const svg = root.append('svg').attr('viewBox', `0 0 ${width} ${height}`);
-  svg.append('g').attr('transform', `translate(${left},0)`)
-    .call(d3.axisLeft(y).ticks(4).tickSize(0).tickFormat(n => n + '%'))
-    .call(g => g.select('.domain').remove())
-    .call(g => g.selectAll('text').attr('font-size', 11).attr('fill', '#64766b'));
-  svg.selectAll('rect.month').data(data).join('rect').attr('class', 'month')
-    .attr('x', d => x(d.month)).attr('y', d => isNumber(d.value) ? y(d.value) : base)
-    .attr('height', d => isNumber(d.value) ? base - y(d.value) : 0)
-    .attr('width', x.bandwidth()).attr('rx', 3).attr('fill', '#76b08d')
-    .append('title').text(d => `${months[d.month]}: ${isNumber(d.value) ? d.value.toFixed(1) + '% unavailable' : 'No data'}`);
-  svg.append('g').attr('transform', `translate(0,${base + 5})`)
-    .call(d3.axisBottom(x).tickSize(0).tickFormat(i => months[i]))
-    .call(g => g.select('.domain').remove())
-    .call(g => g.selectAll('text').attr('font-size', 10).attr('fill', '#64766b'));
-
-  const brush = d3.brushX().extent([[left, top], [width - right, base]])
-    .on('end', event => {
-      if (!event.sourceEvent || !event.selection) return;
-      const [start, finish] = event.selection;
-      const first = Math.max(0, Math.min(11, Math.floor((start - left) / x.step())));
-      const last = Math.max(first, Math.min(11, Math.floor((finish - left) / x.step())));
-      state.monthRange = [first, last];
-      updateSeasonSummary();
+  const mode=state.seasonMetric;
+  const data=months.map((month,i)=>({month,i,value:mode==='reviews'?monthly[i]?.reviews:
+    monthly[i]?.total>0?100*monthly[i].unavailable/monthly[i].total:null}));
+  const w=520,h=215,left=39,right=12,top=12,bottom=34,base=h-bottom;
+  const max=mode==='reviews'?Math.max(1,d3.max(data,d=>d.value||0)):100;
+  const x=d3.scaleBand().domain(d3.range(12)).range([left,w-right]).padding(.22);
+  const y=d3.scaleLinear().domain([0,max]).nice().range([base,top]);
+  const svg=target.append('svg').attr('viewBox',`0 0 ${w} ${h}`);
+  svg.append('g').attr('class','axis').attr('transform',`translate(${left},0)`)
+    .call(d3.axisLeft(y).ticks(4).tickSize(0).tickFormat(v=>mode==='reviews'?v:v+'%'))
+    .call(g=>g.select('.domain').remove());
+  svg.selectAll('rect.month').data(data).join('rect').attr('class','month')
+    .attr('x',d=>x(d.i)).attr('width',x.bandwidth()).attr('rx',2)
+    .attr('y',d=>numeric(d.value)?y(d.value):base)
+    .attr('height',d=>numeric(d.value)?Math.max(0,base-y(d.value)):0)
+    .attr('fill','#74ad87')
+    .append('title').text(d=>d.month+': '+(numeric(d.value)?(mode==='reviews'?count(d.value):d.value.toFixed(1)+'% unavailable'):'No data'));
+  svg.append('g').attr('class','axis').attr('transform',`translate(0,${base+4})`)
+    .call(d3.axisBottom(x).tickSize(0).tickFormat(i=>months[i]))
+    .call(g=>g.select('.domain').remove());
+  const brush=d3.brushX().extent([[left,top],[w-right,base]])
+    .on('end',event=>{
+      if(!event.sourceEvent || !event.selection)return;
+      const [a,b]=event.selection;
+      state.monthRange=[Math.min(11,Math.max(0,Math.floor((a-left)/x.step()))),
+        Math.min(11,Math.max(0,Math.ceil((b-left)/x.step())-1))];
+      if(state.monthRange[1]<state.monthRange[0])state.monthRange[1]=state.monthRange[0];
+      seasonSummary();
     });
-  svg.append('g').attr('class', 'month-brush').call(brush)
-    .call(brush.move, [x(0) - 2, x(11) + x.bandwidth() + 2]);
-  svg.select('.selection').attr('fill', '#5ba47d').attr('fill-opacity', 0.2)
-    .attr('stroke', '#347b56');
-  updateSeasonSummary();
+  svg.append('g').attr('class','brush').call(brush)
+    .call(brush.move,[x(state.monthRange[0]),x(state.monthRange[1])+x.bandwidth()]);
+  svg.select('.selection').attr('fill','#549c6f').attr('fill-opacity',.18).attr('stroke','#549c6f');
+  seasonSummary();
 }
-
-function updateSeasonSummary() {
-  const calendar = currentTract()?.calendar || [];
-  const [first, last] = state.monthRange;
-  const selected = calendar.slice(first, last + 1);
-  const total = d3.sum(selected, m => m.total || 0);
-  const unavailable = d3.sum(selected, m => m.unavailable || 0);
-  const reviews = d3.sum(selected, m => m.reviews || 0);
-  const period = first === last ? months[first] : `${months[first]}–${months[last]}`;
-  $('seasonSummary').textContent = total > 0
-    ? `${period}: ${(100 * unavailable / total).toFixed(1)}% unavailable nights · ${number(reviews)} reviews`
-    : `${period}: no calendar data`;
+function seasonSummary(){
+  const f=current();if(!f)return;
+  const monthly=seasonFor(f),[start,end]=state.monthRange;
+  const selected=monthly.slice(start,end+1);
+  const total=d3.sum(selected,m=>m.total||0),unavailable=d3.sum(selected,m=>m.unavailable||0);
+  const reviews=d3.sum(selected,m=>m.reviews||0);
+  $('seasonNote').textContent=`${months[start]}–${months[end]}: ${total>0?(100*unavailable/total).toFixed(1)+'% of calendar nights unavailable':'no calendar data'} · ${count(reviews)} reviews. Drag to change months.`;
 }
-
-function drawReviews(review) {
-  $('negativeShare').textContent = percent(review.negative_share);
-  $('reviewCoverage').textContent = review.n_sentences > 0
-    ? `${number(review.n_sentences)} classified sentences from ${number(review.n_listings_with_features)} listings`
-    : 'No review analysis available for this tract.';
-  const root = d3.select('#topicChart').html('');
-  const sortBy = $('topicSort').value === 'complaints' ? 'negative' : 'sentences';
-  const topics = (Array.isArray(review.topics) ? review.topics : []).filter(t => t.sentences > 0)
-    .sort((a, b) => b[sortBy] - a[sortBy]).slice(0, 5);
-  if (!topics.length) {
-    root.append('p').attr('class', 'footnote').text('No review themes for this tract.');
-    return;
-  }
-  const width = 520, height = topics.length * 38 + 10, left = 220, barWidth = 245;
-  const x = d3.scaleLinear().domain([0, d3.max(topics, t => t.sentences) || 1]).range([0, barWidth]);
-  const svg = root.append('svg').attr('viewBox', `0 0 ${width} ${height}`);
-  topics.forEach((topic, i) => {
-    const y = i * 38 + 7;
-    const name = topic.name.length > 31 ? topic.name.slice(0, 29) + '…' : topic.name;
-    svg.append('text').attr('x', 2).attr('y', y + 12).attr('font-size', 11)
-      .attr('fill', '#516c59').text(name).append('title').text(topic.name);
-    svg.append('rect').attr('x', left).attr('y', y).attr('width', barWidth)
-      .attr('height', 15).attr('fill', '#eaf1eb').attr('rx', 3);
-    svg.append('rect').attr('x', left).attr('y', y).attr('width', x(topic.sentences))
-      .attr('height', 15).attr('fill', '#71ae8a').attr('rx', 3);
-    const negatives = Math.min(topic.sentences, Math.max(0, topic.negative || 0));
-    svg.append('rect').attr('x', left + x(topic.sentences - negatives)).attr('y', y)
-      .attr('width', x(negatives)).attr('height', 15).attr('fill', '#b18a76');
-    svg.append('text').attr('x', 508).attr('y', y + 12).attr('text-anchor', 'end')
-      .attr('font-size', 11).attr('fill', '#516c59').text(number(topic.sentences));
+function drawTopics(review){
+  $('negativeShare').textContent=review.n_sentences>0?percentage(review.negative_share):'—';
+  $('reviewCoverage').textContent=review.n_sentences>0
+    ? count(review.n_sentences)+' classified sentences from '+count(review.n_listings_with_features)+' listings'
+    : 'No classified reviews for this tract';
+  const target=d3.select('#topicChart').html('');
+  const key=$('topicSort').value==='negative'?'negative':'sentences';
+  const data=(review.topics||[]).filter(t=>t.sentences>0).sort((a,b)=>(b[key]||0)-(a[key]||0)).slice(0,5);
+  if(!data.length){target.append('p').attr('class','empty').text('No review-theme data available.');return;}
+  const w=550,h=data.length*42+6,left=224,max=Math.max(1,d3.max(data,d=>d[key]||0));
+  const scale=d3.scaleLinear().domain([0,max]).range([0,258]);
+  const svg=target.append('svg').attr('viewBox',`0 0 ${w} ${h}`);
+  data.forEach((d,i)=>{
+    const y=i*42+9;
+    svg.append('text').attr('x',2).attr('y',y+12).attr('class','chart-label')
+      .text(d.name.length>33?d.name.slice(0,31)+'…':d.name).append('title').text(d.name);
+    svg.append('rect').attr('x',left).attr('y',y).attr('width',258).attr('height',16)
+      .attr('rx',2).attr('fill','#edf3ee');
+    svg.append('rect').attr('x',left).attr('y',y).attr('width',scale(d[key]||0)).attr('height',16)
+      .attr('rx',2).attr('fill',key==='negative'?'#ad8d76':'#72af8d');
+    svg.append('text').attr('x',w-9).attr('y',y+12).attr('text-anchor','end')
+      .attr('class','chart-value').text(count(d[key]));
   });
 }
-
-async function loadJSON(path) {
-  let response;
-  try {
-    response = await fetch(path);
-  } catch (error) {
-    throw new Error(`Could not request ${path}: ${error.message}`);
-  }
-  if (!response.ok) throw new Error(`Missing ${path} (HTTP ${response.status})`);
-  try {
-    return await response.json();
-  } catch (error) {
-    throw new Error(`Invalid JSON in ${path}: ${error.message}`);
-  }
+function drawEconomics(p){
+  horizontalBars('rentChart',[
+    {label:'Estimated annual STR revenue (entire homes)',value:p.median_str_revenue_entire,color:'#397a57'},
+    {label:'Annual long-term rent (ACS)',value:p.ltr_annual_rent,color:'#a2c4ac'}
+  ]);
+  $('rentRatio').textContent=ratio(p.str_to_ltr_ratio);
+  const gap=numeric(p.median_str_revenue_entire)&&numeric(p.ltr_annual_rent)
+    ? p.median_str_revenue_entire-p.ltr_annual_rent:null;
+  $('rentGap').textContent=numeric(gap)?(gap<0?'−':'')+dollars(Math.abs(gap)):'—';
 }
-
-async function loadCity(city) {
-  $('dataStatus').textContent = 'Loading ' + cities[city].name + '…';
+async function fetchJSON(path){
+  const response=await fetch(path);
+  if(!response.ok)throw new Error(`${path}: HTTP ${response.status}`);
+  try{return await response.json();}catch{throw new Error(`${path}: invalid JSON`);}
+}
+async function loadCity(city){
+  const request=++state.loading;$('dataStatus').textContent='Loading '+cities[city].name+'…';
   clearError();
-  try {
-    const [geography, calendar, reviews] = await Promise.all([
-      loadJSON(`data/${city}.geojson`),
-      loadJSON(`data/${city}_seasonality.json`),
-      loadJSON(`data/${city}_reviews.json`)
+  try{
+    const [geo,reviews,season]=await Promise.all([
+      fetchJSON(`data/${city}.geojson`),fetchJSON(`data/${city}_reviews.json`),fetchJSON(`data/${city}_seasonality.json`)
     ]);
-    if (!Array.isArray(geography.features)) {
-      throw new Error('Geographic data is missing the GeoJSON features array');
-    }
-    state.city = city;
-    state.geography = geography;
-    state.calendar = calendar;
-    state.reviews = reviews;
-    state.monthRange = [0, 11];
-    updateCitySummary();
-    drawMap();
-  } catch (err) {
-    $('dataStatus').textContent = `Data error: ${err.message}`;
-    const advice = location.protocol === 'file:'
-      ? 'Run python run_local.py instead of opening index.html directly.'
-      : 'Open check.html for a file-by-file test, or ensure the complete data/ folder was uploaded.';
-    showError(`${err.message}. ${advice}`);
+    if(request!==state.loading)return;
+    if(!Array.isArray(geo.features)||!geo.features.length)throw new Error('Tract data is empty');
+    state.city=city;state.geometry=geo;state.reviews=reviews;state.season=season;
+    state.monthRange=[0,11];updateCityTotals();drawMap();
+    $('dataStatus').textContent=cities[city].name+' · '+count(geo.features.length)+' tracts loaded';
+  }catch(e){
+    if(request!==state.loading)return;
+    $('dataStatus').textContent='Data loading failed';
+    error(e.message+'. Run the local Python server and verify the data/ folder is present.');
   }
 }
-
-async function main() {
-  // A collapsed map is a sign that styles.css did not load from the same folder.
-  // This can happen when only index.html and app.js are uploaded to GitHub Pages.
-  if ($('map').getBoundingClientRect().height < 100) {
-    showError('styles.css did not load. Upload styles.css alongside index.html, or open check.html to see which files are missing.');
-  }
-  if (!window.L || !window.d3) {
-    $('dataStatus').textContent = 'Map libraries unavailable';
-    showError('D3 or Leaflet did not load. This site needs an internet connection for its map libraries; check if a network filter blocks cdnjs, jsDelivr, or unpkg.');
+function main(){
+  if(!window.d3||!window.L){
+    $('dataStatus').textContent='D3 or Leaflet unavailable';
+    error('The D3 or Leaflet library did not load. Connect to the internet or check browser/network blocking of jsDelivr, cdnjs, and unpkg.');
     return;
   }
   initMap();
-  $('citySelect').addEventListener('change', event => loadCity(event.target.value));
-  $('metricSelect').addEventListener('change', event => {
-    state.metric = event.target.value;
-    if (state.geography) refreshMapColors();
+  $('citySelect').addEventListener('change',e=>loadCity(e.target.value));
+  $('metricSelect').addEventListener('change',e=>{state.metric=e.target.value;if(state.tractLayer)colorMap();});
+  $('seasonMetric').addEventListener('change',e=>{state.seasonMetric=e.target.value;if(current())drawSeason(seasonFor(current()));});
+  $('topicSort').addEventListener('change',()=>{if(current())drawTopics(reviewFor(current()));});
+  $('resetView').addEventListener('click',resetView);
+  $('pinButton').addEventListener('click',()=>{
+    const f=current();if(!f)return;
+    state.pinned=state.pinned===props(f).geoid?null:props(f).geoid;updatePanels();
   });
-  $('topicSort').addEventListener('change', () => {
-    if (state.selectedLayer) drawReviews(currentTract().review);
-  });
-  $('resetMap').addEventListener('click', resetView);
-  await loadCity(state.city);
+  loadCity('austin');
 }
-main().catch(err => {
-  $('dataStatus').textContent = 'Dashboard error';
-  showError(`Could not initialize dashboard: ${err.message}`);
-});
+main();

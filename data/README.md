@@ -1,11 +1,15 @@
-# Data assets
+# Dashboard data files
 
-All geographic, seasonal and review data are stored separately from the HTML and JavaScript code.
+These files remain separate from the JavaScript source. Do not rename or move them outside `data/`.
 
-- `austin.geojson` and `nashville.geojson`: census tract boundary polygons and tract-level Inside Airbnb/ACS attributes
-- `austin_seasonality.json` and `nashville_seasonality.json`: monthly calendar-day totals, unavailable days and review counts by tract GEOID
-- `austin_reviews.json` and `nashville_reviews.json`: tract-level BERTopic and DistilBERT sentiment aggregates
+- `austin.geojson` — 471 tract boundaries and observed rental/ACS metrics, copied from `team088_data_austin.zip` (`data/processed/austin/tracts.geojson`).
+- `nashville.geojson` — 174 tract boundaries and observed rental/ACS metrics, copied from the Nashville `tracts.geojson` upload.
+- `{city}_reviews.json` — tract-level BERTopic/DistilBERT topic and sentiment summaries from the received Team88 review data handoff; exported in the earlier dashboard files.
+- `{city}_seasonality.json` — 12-month calendar-unavailability and review-count aggregations from earlier dashboard preparation. These secondary exports should be audited against raw Parquet for formal analysis.
+- `manifest.json` — file origins, missing outputs, and validated coverage counts.
 
-The GEOID is the 11-character census tract code shared across all datasets. All six data assets are used as submitted; absent model deliverables are not replaced by estimates.
+Join key: `geoid` (11-digit census tract identifier, always a string).
 
-Data are aggregates and model classifications. They are not exact listing addresses, confirmed occupancy, human-verified reviews, or a finished rating/predicted-price model.
+A zero `n_listings` in the GeoJSON represents no listings; a missing `median_price`, missing rent ratio, or missing review sentiment represents unavailable information, not a zero value.
+
+All chart variables are observational or derived directly from these fields. No final predicted-price, final SHAP, or final rating-risk model exports were supplied; those results are not embedded here.
