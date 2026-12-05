@@ -118,40 +118,45 @@
       <div class="card-head">
         <div>
           <h2>What-if pricing</h2>
-          <p>Try different listing characteristics and explore a baseline model estimate.</p>
+          <p>Change listing details to explore estimates from an earlier pricing model.</p>
         </div>
-        <span class="muted-tag">Exploratory model</span>
       </div>
-      <div class="whatif-fields">
-        <label for="whatifBedrooms">Bedrooms
-          <select id="whatifBedrooms">
-            <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option>
-            <option value="4">4</option><option value="5">5</option>
-          </select>
-        </label>
-        <label for="whatifGuests">Guest capacity
-          <select id="whatifGuests">
-            <option value="2">2 guests</option><option value="4" selected>4 guests</option>
-            <option value="6">6 guests</option><option value="8">8 guests</option>
-          </select>
-        </label>
-        <label class="check-field"><input id="whatifPool" type="checkbox"> Pool</label>
-        <label class="check-field"><input id="whatifParking" type="checkbox"> Free parking</label>
-        <label class="check-field"><input id="whatifWorkspace" type="checkbox"> Workspace</label>
-      </div>
-      <div class="whatif-results" aria-live="polite">
-        <div><span>Modeled nightly rate</span><strong id="whatifPrice">—</strong></div>
-        <div><span>Change from starting scenario</span><strong id="whatifDelta">—</strong></div>
-        <div><span>Observed tract median (all types)</span><strong id="whatifObserved">—</strong></div>
-      </div>
-      <div class="whatif-bottom">
-        <div>
-          <h3>Top model factors</h3>
-          <div id="whatifDrivers" class="chart" role="img" aria-label="Baseline model feature contributions"></div>
+      <div class="whatif-layout">
+        <div class="whatif-inputs">
+          <div class="whatif-fields">
+            <label for="whatifBedrooms">Bedrooms
+              <select id="whatifBedrooms">
+                <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5">5</option>
+              </select>
+            </label>
+            <label for="whatifGuests">Guest capacity
+              <select id="whatifGuests">
+                <option value="2">2 guests</option><option value="4" selected>4 guests</option>
+                <option value="6">6 guests</option><option value="8">8 guests</option>
+              </select>
+            </label>
+          </div>
+          <p class="whatif-subhead">Amenities</p>
+          <div class="whatif-amenities">
+            <label class="check-field"><input id="whatifPool" type="checkbox"> Pool</label>
+            <label class="check-field"><input id="whatifParking" type="checkbox"> Free parking</label>
+            <label class="check-field"><input id="whatifWorkspace" type="checkbox"> Workspace</label>
+          </div>
+          <div class="whatif-results" aria-live="polite">
+            <div><span>Estimated nightly price</span><strong id="whatifPrice">—</strong></div>
+            <div><span>Change vs. reference</span><strong id="whatifDelta">—</strong></div>
+            <div><span>Observed tract median</span><strong id="whatifObserved">—</strong></div>
+          </div>
         </div>
-        <p class="small muted" id="whatifNote">Model scenarios load with the selected city.</p>
+        <div class="whatif-drivers">
+          <h3>Top price factors</h3>
+          <p class="small muted">Model feature contributions for the selected scenario.</p>
+          <div id="whatifDrivers" class="chart" role="img" aria-label="Exploratory model feature contributions"></div>
+        </div>
       </div>
-      <p class="small muted whatif-caveat">Estimates come from a previous LightGBM baseline using listing details and census data, <strong>not</strong> the final review-augmented model. Other characteristics are held at tract reference values. Feature contributions are associations, not causal effects.</p>
+      <p class="small muted" id="whatifNote">Model scenarios load with the selected city.</p>
+      <p class="small muted whatif-caveat">These estimates come from an exploratory LightGBM model using listing and census data, not the final review-augmented model. The reference scenario is 2 bedrooms, 4 guests, with no optional amenities. Observed tract medians include other listing types. Feature contributions are associations, not causal effects.</p>
     </section>
 
     <footer><span>Team 88 · Nashville & Austin</span><span id="dataStatus">Loading data…</span><span>Sources: Inside Airbnb, ACS 2024, TIGER 2024</span></footer>
